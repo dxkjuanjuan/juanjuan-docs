@@ -1,0 +1,24 @@
+{
+  "sources": [
+    "guide.pdf"
+  ],
+  "outputs": [
+    "report.docx"
+  ],
+  "inventory": [
+    "Q6"
+  ],
+  "checks": [
+    {
+      "id": "Q6",
+      "source": "guide.pdf",
+      "location": "附录第六题",
+      "requirement": "逐题作答",
+      "output": "report.docx",
+      "target": "讨论第六题",
+      "method": "原文和成品逐项对读",
+      "status": "pending",
+      "evidence": "待核对题干和正文"
+    }
+  ]
+}

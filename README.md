@@ -1,0 +1,28 @@
+# 卷卷文档 · juanjuan-docs
+
+一个可携带的中文文档技能。入口为 [SKILL.md](SKILL.md)，同一任务可以分别交付正式报告、讲义、技术方案和作业。工具在本地处理副本，重要结论与格式仍需结合原件、实际阅读器与专业判断验收。
+
+## 使用
+
+保留仓库目录结构。在允许读取本地技能的 Agent 中指定本目录的 SKILL.md 并附任务与材料，也可以把整个 juanjuan-docs 目录放入客户端支持的技能目录。无需项目工作台或远程模型密钥。只读取说明不代表已启用脚本。
+
+- “按指导书、模板和评分表做数据库实验报告，只交 Word。逐题检查，单列未实测项。”
+- “把这组视频整理成能独立排障的离线讲义。保留原帧、教材页和自测，打印也能看懂。”
+- “核对补遗对这份标书的影响。涉及价格和承诺的部分先留待决定。”
+
+## 工具
+
+Python 3.10+。可在隔离环境中按需安装 [依赖](requirements.txt)。静态 PDF 导出另需 Node.js、playwright 和 Chromium。命令在本目录执行。
+
+~~~text
+python -m pip install -r requirements.txt
+python -B scripts/compose.py assets/example.json example.html
+python -B scripts/inspect_doc.py example.html
+python -B -m unittest discover -s tests -v
+~~~
+
+详见[本地工具](references/tools.md)、[统计分析](references/data.md)、[修改与验收](references/review.md)。请核对跳过的测试及实际客户端能力，勿将通用底稿当作模板成品。输入、输出和证据留在私有任务目录，不要提交到仓库。
+
+## 版本 1.0.0
+
+包含四类工作流程、结构检查、可编辑草稿生成、静态打印、测量分析和按文件版本核对证据。测试使用合成数据。本地真实样本不随包分发。适配目标与实测分开，当前仅核验 Codex 本地执行路径。见[来源说明](references/provenance.md)与[许可](LICENSE)。

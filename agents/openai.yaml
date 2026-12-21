@@ -1,0 +1,4 @@
+interface:
+  display_name: "卷卷文档"
+  short_description: "基于原始材料制作可复核的报告、图文讲义、方案与作业，并检查成品"
+  default_prompt: "请用 $juanjuan-docs 处理这份文档任务，按我的用途核对材料、制作并验收所选成果。"
