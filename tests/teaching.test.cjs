@@ -16,6 +16,21 @@ test('可见的答案抢在问题前面，或把答案写进题面',async()=>{
  assert.ok((await check(doc)).includes('missing_prompt'))
  assert.deepEqual(await check(task),[])
 })
+test('先说明要解决的判断和计量基础，再首次计算并把结果用于决策',async()=>{
+ const {inspect}=require(script)
+ const transition={need:'水会溢出吗',basics:['剩余空间','每分钟上升两格'],use:'两格乘三分钟',result:'应该提前关阀'}
+ const study={units:[{...plan.units[0],bridges:[transition]}]}
+ const check=async body=>(await inspect(body,study,browser)).issues.map(x=>x.code)
+ const page=doc.replace('<p>水位变化','<p>水会溢出吗</p><p>读出剩余空间</p><p>水位变化')
+   .replace('</section>','<p>两格乘三分钟</p><p>应该提前关阀</p></section>')
+ assert.deepEqual(await check(page),[])
+ assert.ok((await check(page.replace('读出剩余空间','略'))).includes('missing_basis'))
+ assert.ok((await check(page.replace('<p>读出剩余空间</p>','<details><summary>提示</summary><p>读出剩余空间</p></details>'))).includes('missing_basis'))
+ assert.ok((await check(page.replace('<p>水会','<p>两格乘三分钟</p><p>水会'))).includes('premature_use'))
+ assert.ok((await check(page.replace('水会溢出吗','试算'))).includes('missing_need'))
+ assert.ok((await check(page.replace('应该提前关阀','得六格'))).includes('missing_decision'))
+ await assert.rejects(inspect(page,{units:[{...study.units[0],bridges:[{...transition,basics:[]}]}]},browser),/bridge/)
+})
 async function review(body){
  const {inspect}=require(script)
  return (await inspect(body,plan,browser)).issues.map(x=>x.code)

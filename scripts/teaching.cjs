@@ -18,6 +18,14 @@ function validate(plan) {
       !text(q?.ask) || !Array.isArray(q.spoilers) || q.spoilers.length===0 || !q.spoilers.every(text)))) {
       throw Error('Each prompt needs ask and nonempty spoilers')
     }
+    if (u.bridges !== undefined && (!Array.isArray(u.bridges) || !u.bridges.length ||
+        u.bridges.some(b => {
+          if (!Array.isArray(b?.basics) || !b.basics.length) return true
+          const parts = [b.need,...b.basics,b.use,b.result]
+          return !parts.every(text) || new Set(parts.map(s=>s.replace(/\s+/g,''))).size !== parts.length
+        }))) {
+      throw Error('Each bridge needs distinct need, nonempty basics, use and result')
+    }
     ids.add(u.target)
     for (const f of u.figures) {
       if (![f?.caption,f?.before,f?.after].every(text) || !(Number.isFinite(f.minWidth) && f.minWidth > 0)) {
@@ -61,6 +69,21 @@ function measure(units) {
     const prose = [...root.querySelectorAll('p,pre,li,blockquote,td,summary,h2,h3')]
       .filter(x=>visible(x) && !x.closest('figure,nav,aside') && !x.querySelector('p,li'))
     const content = prose.map(spoken).join('\n')
+    // Anchor at the first application. A later recap cannot repair a premature jump.
+    for (const b of u.bridges || []) {
+      const use = clean(b.use), first = content.indexOf(use)
+      if (first < 0) {
+        issue(target,'missing_application',b.use)
+        continue
+      }
+      for (const phrase of [b.need,...b.basics]) {
+        if (content.slice(0,first).includes(clean(phrase))) continue
+        const code = content.includes(clean(phrase)) ? 'premature_use' :
+          phrase === b.need ? 'missing_need' : 'missing_basis'
+        issue(target,code,phrase+' → '+b.use)
+      }
+      if (!content.includes(clean(b.result),first+use.length)) issue(target,'missing_decision',b.result)
+    }
     let start = 0
     for (const phrase of u.chain) {
       const s = clean(phrase), at = content.indexOf(s,start)
