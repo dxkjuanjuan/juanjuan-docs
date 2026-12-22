@@ -16,6 +16,12 @@ python -B scripts/inspect_doc.py guide.pdf --extract guide.txt
 
 仅 HTML 讲义启用 --lesson。按 main 直属的 section 或 article.concept 逐节查侧栏链接、定义、出处、白话、事件、推理、问题和答案。metrics.incomplete_lessons 按节给缺项。自定义网页参考 [结构模板](../assets/lesson.html) 和 compose.py 的输出标记，或先为自定义结构写等价检查并用漏项反例测试。无识别结果要查结构适配，不可直接判内容缺失。没有标签也可能有相应内容，标签齐全仍可能言之无物。普通报告继续用不带该开关的命令。
 
+### 逐项核对核心知识
+
+先独立列清单。不限学科，讲义、作业解析和报告中的教学段落都适用。compose.py 每个讲解条目填写 term、definition、form、authority、locator、plain、event，分别为概念名、含名称的完整定义、引述方式、来源名称与版本、具体位置、通俗拆解、发生在具体条件下的实例。form 从原文、译文、中文释义、综合释义中选择。locator 写到 §2.1、第43页、条目名称或具体小节。source 另记插图或数据来源。普通非教学条目保持原流程。导出 Word、演示稿或 Markdown 后复核原件，检查定义是否被截掉或挤到出处后。
+
+所有教学 HTML 在阅读计划 units 内逐项登记 concepts 数组，包含以上七项。公开网页建议另填 url，须与可见链接一致。应用或练习节只有复用前文概念时可用 applies 数组写明名称。旧计划须迁移。每个概念在对应节内用 data-core 标识名称，内部依次用 data-part="definition"、"source"、"plain"、"event" 标记可见正文。出处按 form、authority、locator 顺序紧跟定义。参阅 [样例](../assets/reading.json)。先运行结构检查，再比对来源原段、课纲和最终界面。断网检查无法核实链接内容、概念遗漏或例子是否恰当。检查通过也需逐条核实，未核实不能交付为正式定义。
+
 ### 在真实窗口检查讲解过程
 
 使用 Node.js、Playwright 和 Chromium。先按读者目标列出问题及必经的推理步骤，保留原始问题。制稿后为每一步标记正文中可定位的核心短语。给每张教学图标出图号、紧邻的读图提示、图后解释、实测能辨认关键细节的最小展示宽度。保留计划与文件摘要，改稿时禁止为过检删掉问题。私有记录留在任务目录。

@@ -7,18 +7,28 @@ import sys
 from html import escape
 from pathlib import Path
 from json_input import read_json
+from concepts import validate_concept, citation, FIELDS
 
 
 def prepare(source):
     draft = read_json(source)
     if not draft["title"].strip() or not isinstance(draft["sections"], list) or not draft["sections"]:
         raise ValueError("title and sections required")
+    lesson = draft.get("kind") == "lesson" or any(
+        (set(FIELDS) | {"steps"}) & set(r) for r in draft["sections"])
+    terms = set()
     for row in draft["sections"]:
         if not row["title"].strip() or not row["text"].strip():
             raise ValueError("section title and text required")
         if bool(row.get("question")) != bool(row.get("answer")):
             raise ValueError("include both question and answer")
-        if set(row) - {"title", "text", "image", "caption", "source", "question", "answer", "definition", "focus", "plain", "event", "steps"}:
+        if lesson:
+            validate_concept(row)
+            term = row["term"].strip()
+            if term in terms:
+                raise ValueError("duplicate core concept: " + term)
+            terms.add(term)
+        if set(row) - set(FIELDS) - {"title", "text", "image", "caption", "source", "question", "answer", "focus", "steps"}:
             raise ValueError("unexpected section keys")
         if "steps" in row and (not isinstance(row["steps"], list) or not row["steps"] or any(
                 not isinstance(pair, list) or len(pair) != 2 or not all(
@@ -55,10 +65,13 @@ def as_html(draft):
     for i, r in enumerate(draft["sections"], 1):
         heading = escape(r["title"])
         links.append(f'<a href="#s{i}">{i:02}　{heading}</a>')
-        definition = f'<blockquote>{escape(r["definition"])}</blockquote>' if r.get("definition") else ""
-        for key, label in [("plain", "通俗理解"), ("event", "现场问题")]:
-            if r.get(key):
-                definition += f'<p class="{key}"><strong>{label}　</strong>{escape(r[key])}</p>'
+        definition = ""
+        if r.get("definition"):
+            definition = (f'<div data-core="{escape(r["term"])}">'
+                          f'<blockquote data-part="definition">{escape(r["definition"])}</blockquote>'
+                          f'<small class="source" data-part="source">{escape(citation(r))}</small>'
+                          f'<p class="plain" data-part="plain">{escape(r["plain"])}</p>'
+                          f'<p class="event" data-part="event">{escape(r["event"])}</p></div>')
         picture, practice = "", ""
         if "bytes" in r:
             data = base64.b64encode(r["bytes"]).decode()
@@ -84,7 +97,7 @@ def as_md(draft):
     for r in draft["sections"]:
         lines.append("## " + r["title"])
         if r.get("definition"):
-            lines.append("> " + r["definition"])
+            lines.extend(["> " + r["definition"], citation(r), r["plain"], r["event"]])
         if "bytes" in r:
             data = base64.b64encode(r["bytes"]).decode()
             lines.append(f'![{r["caption"]}](data:image/{r["mime"]};base64,{data})')
@@ -112,6 +125,10 @@ def as_docx(draft, output):
         d.add_heading(r["title"], 1)
         if r.get("definition"):
             d.add_paragraph().add_run(r["definition"]).bold = True
+            d.paragraphs[-1].paragraph_format.keep_with_next = True
+            d.add_paragraph(citation(r), "Caption").paragraph_format.keep_with_next = True
+            d.add_paragraph(r["plain"])
+            d.add_paragraph(r["event"])
         for line in r["text"].splitlines():
             d.add_paragraph(line)
         if "bytes" in r:
@@ -156,7 +173,8 @@ def as_slides(draft, output):
                                      Inches(w * factor), Inches(h * factor))
             box(r["caption"], .6, 5.85, 5.6, .77, 14)
             left = 6.45
-        body = "\n".join(r[k] for k in ["definition", "text", "question", "answer"] if r.get(k))
+        lead = [r["definition"], citation(r), r["plain"], r["event"]] if r.get("definition") else []
+        body = "\n".join(lead + [r[k] for k in ["text", "question", "answer"] if r.get(k)])
         box(body, left, 1.55, 12.65 - left, 4.95, 21)
         if r.get("source"):
             box(r["source"], .6, 6.73, 12, .64, 12)
@@ -169,7 +187,6 @@ def compose(source, output):
     buffer = io.BytesIO()
     if suffix != ".html":
         for section in draft["sections"]:
-            section["text"] = "\n".join(section[k] for k in ("plain", "event", "text") if section.get(k))
             for i, (obs, why) in enumerate(section.get("steps", []), 1):
                 section["text"] += f"\n{i}. {obs}　{why}"
             if section.get("focus"):

@@ -15,11 +15,15 @@ class ReaderTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.folder = Path(temp.name)
-        self.row = dict(title='下一跳', text='对端在其他网段。', definition='本次转发交给的相邻节点。',
+        self.row = dict(title='下一跳', text='对端在其他网段。', definition='下一跳是本次转发交给的相邻节点。',
+                        term='下一跳', authority='RFC 1812', locator='§5.2.4.3', form='中文释义',
+                        plain='这一段要把包交给谁？',event='主机要跨网访问服务器，先把帧交给本地网关。',
                         source='教学演算', question='改成直连呢？', answer='重新判断是否在本地链路。')
 
     def build(self, **fields):
-        data = dict(title='网络', sections=[dict(self.row, **fields), self.row])
+        second = dict(self.row, term='帧', definition='帧是链路层的传输单元。', authority='RFC 1122',
+                      locator='§1.3.3', plain='一段链路上传送的整份数据。',event='路由器换了出口，重新组帧。')
+        data = dict(title='网络', sections=[dict(self.row, **fields), second])
         (self.folder/'i.json').write_text(json.dumps(data), encoding='utf8')
         res = self.run_tool('compose', 'i.json', 'o.html')
         self.assertEqual(res.returncode, 0, res.stdout)
@@ -34,6 +38,33 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(d.xpath('//aside//nav/a/@href'), ['#s1', '#s2'])
         self.assertEqual(d.xpath('//main/section/@id'), ['s1','s2'])
         self.assertTrue(d.xpath('//aside//summary'))
+
+    def test_concept_contract_all_formats(self):
+        src = self.folder/'d.json'
+        for field in ('definition','authority','locator','plain','event','form','term'):
+            row=dict(self.row)
+            del row[field]
+            src.write_text(json.dumps(dict(title='x',sections=[row])),encoding='utf8')
+            self.assertEqual(self.run_tool('compose','d.json','bad.md').returncode,2,field)
+            self.assertFalse((self.folder/'bad.md').exists())
+        src.write_text(json.dumps(dict(title='x',sections=[self.row])),encoding='utf8')
+        for fmt in ('md','html','docx','pptx'):
+            out = 'd.'+fmt
+            result=self.run_tool('compose','d.json',out)
+            self.assertEqual(result.returncode,0,result.stdout)
+            path=self.folder/out
+            if fmt=='html':
+                s=html.fromstring(path.read_bytes().decode()).xpath('//main')[0].text_content()
+            elif fmt=='docx':
+                from docx import Document
+                s=''.join(p.text for p in Document(path).paragraphs)
+            elif fmt=='pptx':
+                from pptx import Presentation
+                s=''.join(x.text for x in Presentation(path).slides[1].shapes if x.has_text_frame)
+            else:
+                s=path.read_text(encoding='utf8')
+            offsets=[s.index(self.row[k]) for k in ('definition','authority','locator','plain','event','text')]
+            self.assertEqual(offsets,sorted(offsets))
 
     def test_figure(self):
         from PIL import Image

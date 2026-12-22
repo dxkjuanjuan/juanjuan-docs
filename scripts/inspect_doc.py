@@ -146,6 +146,7 @@ def office(path, metrics, issues, pending, toc):
 
 
 def lesson_audit(doc, metrics, issues, pending):
+    from concepts import LOCATOR, FORMS
     links = set(doc.xpath("//aside//nav//a/@href"))
     units = doc.xpath("//main/section | //main/article[contains(concat(' ', normalize-space(@class), ' '),' concept ')]")
     missing = {}
@@ -156,6 +157,19 @@ def lesson_audit(doc, metrics, issues, pending):
         absent = []
         if not anchor or "#" + anchor not in links:
             absent.append("sidebar")
+        blocks = unit.xpath(".//*[@data-core]")
+        if not blocks:
+            absent.append("core")
+        for block in blocks:
+            parts = block.xpath(".//*[@data-part]")
+            if [p.get("data-part") for p in parts] != ["definition", "source", "plain", "event"]:
+                absent.append("core_order")
+                continue
+            definition, ref, plain, event = (p.text_content().strip() for p in parts)
+            if (not block.get("data-core").strip() or block.get("data-core") not in definition
+                    or not any(form in ref for form in FORMS) or not re.search(LOCATOR, ref, re.I)
+                    or not plain or not event or len({definition,plain,event}) != 3):
+                absent.append("core_fields")
         for label, selector in {
             "definition": ".//blockquote | .//*[@class='definition']",
             "source": ".//small | .//*[@class='source']",
@@ -171,7 +185,7 @@ def lesson_audit(doc, metrics, issues, pending):
     metrics.update(lesson_units=len(units), incomplete_lessons=missing)
     if missing:
         issues.append("missing_lesson_components")
-    pending.extend(["plain_language", "trace_reasoning", "unseen_variant", "line_width", "figure_alignment"])
+    pending.extend(["source_fidelity", "core_inventory", "plain_language", "trace_reasoning", "unseen_variant", "line_width", "figure_alignment"])
 
 
 def web(path, metrics, issues, pending, lesson):

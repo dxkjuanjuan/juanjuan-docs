@@ -8,6 +8,7 @@ const text = s => typeof s === 'string' && s.trim().length > 0
 function validate(plan) {
   if (!Array.isArray(plan?.units) || !plan.units.length) throw Error('units required')
   const ids = new Set()
+  const inventory = new Set()
   for (const u of plan.units) {
     if (!text(u?.target) || ids.has(u.target) || !text(u.question) ||
         !Array.isArray(u.chain) || u.chain.length < 2 || !u.chain.every(text) ||
@@ -27,6 +28,21 @@ function validate(plan) {
       throw Error('Each bridge needs distinct need, nonempty basics, use and result')
     }
     ids.add(u.target)
+    if (!Array.isArray(u.concepts) || !u.concepts.length) {
+      if (u.concepts !== undefined || !Array.isArray(u.applies) || !u.applies.length || !u.applies.every(text))
+        throw Error('Register concepts or name the earlier concepts applied in '+u.target)
+    }
+    for (const c of u.concepts || []) {
+      const fields = ['term','definition','authority','locator','form','plain','event']
+      if (!fields.every(k=>text(c?.[k])&&!/^(待.*|略|参考资料|未知|无|TBD|TODO|N\/A|[.。…?？-]+)$/i.test(c[k].trim())) ||
+          !['原文','译文','中文释义','综合释义'].includes(c.form) ||
+          !/§\s*\d|第[一二三四五六七八九十百千零〇至\d.～–-]+[章节条页款]|(?:page|p\.|section|chapter|条目|小节|章节|图|表)\s*\S+/i.test(c.locator) ||
+          (c.url !== undefined && (!text(c.url) || !/^https?:\/\/\S+$/i.test(c.url))) ||
+          !c.definition.includes(c.term.trim()) || inventory.has(c.term.trim()) ||
+          new Set([c.term,c.definition,c.plain,c.event].map(t=>t.replace(/\s+/g,''))).size!==4)
+        throw Error('Invalid or duplicate core concept in '+u.target)
+      inventory.add(c.term.trim())
+    }
     for (const f of u.figures) {
       if (f?.pair !== undefined && typeof f.pair !== 'boolean') throw Error('pair must be boolean')
       if (![f?.caption,f?.before,f?.after].every(text) || !(Number.isFinite(f.minWidth) && f.minWidth > 0)) {
@@ -35,6 +51,8 @@ function validate(plan) {
     }
   }
   for (const u of plan.units) {
+    if (u.applies !== undefined && (!Array.isArray(u.applies) || u.applies.some(t=>!inventory.has(t))))
+      throw Error('Unknown applied concept in '+u.target)
     if (u.depends !== undefined && (!Array.isArray(u.depends) || !u.depends.length ||
         u.depends.some(d => !ids.has(d?.from) || d.from === u.target ||
           ![d.taught,d.recall,d.use].every(text) || d.recall.trim() === d.use.trim()))) {
@@ -53,6 +71,8 @@ function measure(units) {
   const paragraphs = root => [...root.querySelectorAll('p,pre,li,blockquote,td,summary,h2,h3')]
     .filter(x=>visible(x) && !x.closest('figure,nav,aside') && !x.querySelector('p,li'))
   const issue = (target,code,detail) => issues.push({width,target,code,detail})
+  const blocks = [...document.querySelectorAll('[data-core]')]
+  const seen = new Set()
   if (document.documentElement.scrollWidth > width+1) issue('page','horizontal_overflow',document.documentElement.scrollWidth)
   for (const u of units) {
     const target = u.target
@@ -62,6 +82,36 @@ function measure(units) {
       continue
     }
     const root = nodes[0]
+    for (const key of u.applies || []) {
+      const prev=blocks.find(el=>el.dataset.core===key)
+      if (!prev || !(prev.compareDocumentPosition(root) & Node.DOCUMENT_POSITION_FOLLOWING))
+        issue(target,'late_core',key)
+    }
+    for (const c of u.concepts || []) {
+      const hits = blocks.filter(el=>root.contains(el) && el.dataset.core===c.term)
+      if (hits.length!==1) {issue(target,'missing_core',c.term);continue}
+      const block=hits[0]
+      seen.add(block)
+      const parts=[...block.querySelectorAll('[data-part]')]
+      const keys=['definition','source','plain','event']
+      if (parts.map(p=>p.dataset.part).join()!==keys.join()) {
+        issue(target,'core_order',c.term)
+        continue
+      }
+      for (const [i,part] of parts.entries()) {
+        const key=keys[i], phrase=key==='source'?c.form+c.authority+c.locator:c[key]
+        const wrongLink=key==='source' && c.url && ![part,...part.querySelectorAll('a[href]')].some(a=>
+          a.matches('a[href]') && visible(a) && spoken(a) && a.getAttribute('href')===c.url)
+        if (wrongLink || !visible(part) || !spoken(part).includes(clean(phrase)) || part.closest('details:not([open])'))
+          issue(target,'core_'+key,c.term)
+        if (i && part.getBoundingClientRect().top < parts[i-1].getBoundingClientRect().top-1)
+          issue(target,'core_order',c.term)
+      }
+      const earlier=[...root.querySelectorAll('p,li,blockquote,dd,td')].filter(el=>visible(el)&&
+        (el.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING))
+      if (earlier.some(el=>[c.plain,c.event].some(t=>spoken(el).includes(clean(t)))))
+        issue(target,'core_order',c.term)
+    }
     // Only compare explicit answer fragments with text visible up to the question.
     // A heading, caption or the question itself can reveal the answer.
     for (const q of u.prompts || []) {
@@ -163,6 +213,7 @@ function measure(units) {
       if (visible(img) && !img.closest('figure')) issue(target,'image_outside_figure',img.alt || 'img')
     }
   }
+  for (const block of blocks) if(!seen.has(block)) issue('page','unplanned_core',block.dataset.core)
   return {issues,images}
 }
 
@@ -190,7 +241,8 @@ async function inspect(source,plan,executablePath) {
     }
     return {status:issues.length?'revise':'reader_required',html:hash(source),plan:hash(JSON.stringify(plan)),
       issues,images,questions:plan.units.map(u=>[u.target,u.question]),
-      pending:['source_coverage','technical_accuracy','figure_legibility','independent_answer','live_interactions','print']}
+      concepts:plan.units.flatMap(u=>(u.concepts||[]).map(c=>c.term)),
+      pending:['core_inventory','source_fidelity','source_coverage','technical_accuracy','figure_legibility','independent_answer','live_interactions','print']}
   } finally {await browser.close()}
 }
 module.exports={inspect}
