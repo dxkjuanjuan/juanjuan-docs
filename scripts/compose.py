@@ -18,8 +18,14 @@ def prepare(source):
             raise ValueError("section title and text required")
         if bool(row.get("question")) != bool(row.get("answer")):
             raise ValueError("include both question and answer")
-        if set(row) - {"title", "text", "image", "caption", "source", "question", "answer", "definition"}:
+        if set(row) - {"title", "text", "image", "caption", "source", "question", "answer", "definition", "focus", "plain", "event", "steps"}:
             raise ValueError("unexpected section keys")
+        if "steps" in row and (not isinstance(row["steps"], list) or not row["steps"] or any(
+                not isinstance(pair, list) or len(pair) != 2 or not all(
+                    isinstance(x, str) and x.strip() for x in pair) for pair in row["steps"])):
+            raise ValueError("steps needs pairs of observation and inference")
+        if row.get("focus") and not row.get("image"):
+            raise ValueError("focus requires image")
         if row.get("image"):
             from PIL import Image, ImageOps
             rel = Path(row["image"])
@@ -50,14 +56,21 @@ def as_html(draft):
         heading = escape(r["title"])
         links.append(f'<a href="#s{i}">{i:02}　{heading}</a>')
         definition = f'<blockquote>{escape(r["definition"])}</blockquote>' if r.get("definition") else ""
+        for key, label in [("plain", "通俗理解"), ("event", "现场问题")]:
+            if r.get(key):
+                definition += f'<p class="{key}"><strong>{label}　</strong>{escape(r[key])}</p>'
         picture, practice = "", ""
         if "bytes" in r:
             data = base64.b64encode(r["bytes"]).decode()
             caption = escape(r["caption"])
+            focus = "<br>" + escape(r["focus"]) if r.get("focus") else ""
             picture = (f'<figure><a href="#img{i}"><img id="img{i}" alt="{caption}" '
-                       f'src="data:image/{r["mime"]};base64,{data}"></a><figcaption>{caption}</figcaption></figure>')
+                       f'src="data:image/{r["mime"]};base64,{data}"></a><figcaption>{caption}{focus}</figcaption></figure>')
+        if r.get("steps"):
+            practice = '<ol class="reasoning">' + "".join(
+                f'<li><b>{escape(obs)}</b>　{escape(why)}</li>' for obs, why in r["steps"]) + '</ol>'
         if r.get("question"):
-            practice = (f'<details><summary>{escape(r["question"])}</summary>'
+            practice += (f'<details><summary>{escape(r["question"])}</summary>'
                         f'<p>{escape(r["answer"])}</p></details>')
         sections.append(f'<section id="s{i}"><h2>{heading}</h2>{definition}<div class="pair">{picture}'
                         f'<p>{escape(r["text"])}</p></div><small>{escape(r.get("source",""))}</small>'
@@ -154,6 +167,13 @@ def compose(source, output):
     draft = prepare(source.resolve())
     suffix = output.suffix.lower()
     buffer = io.BytesIO()
+    if suffix != ".html":
+        for section in draft["sections"]:
+            section["text"] = "\n".join(section[k] for k in ("plain", "event", "text") if section.get(k))
+            for i, (obs, why) in enumerate(section.get("steps", []), 1):
+                section["text"] += f"\n{i}. {obs}　{why}"
+            if section.get("focus"):
+                section["caption"] += "　" + section["focus"]
     if suffix in (".docx", ".pptx"):
         (as_docx if suffix == ".docx" else as_slides)(draft, buffer)
     elif suffix in (".html", ".md"):

@@ -6,15 +6,21 @@
 
 ~~~text
 python -B scripts/inspect_doc.py report.docx --toc --extract report.txt
-python -B scripts/inspect_doc.py handout.html
+python -B scripts/inspect_doc.py handout.html --lesson
 python -B scripts/inspect_doc.py guide.pdf --extract guide.txt
 ~~~
 
 需 lxml，PDF 另需 pypdf。支持 DOCX、HTML、PPTX、PDF、MD、TXT。抽取为旁路阅读材料，不代替原件。返回 JSON 的 metrics 为观察值，issues 为结构异常，pending 是待另验项目。异常退出 2。Word 目录识别适用于标题带页码的常规制表符或点线，手工排版、文字框与特殊样式需要实物复核。drawing 包括封面。HTML 的资源索引只表示静态引用，不访问网址，不能发现全部动态加载、同目录回放或交互问题。PDF 空文本页要查原图。遇到不支持的格式不要更名假装转换成功。
 
+### 讲义逐节核对
+
+仅 HTML 讲义启用 --lesson。按 main 直属的 section 或 article.concept 逐节查侧栏链接、定义、出处、白话、事件、推理、问题和答案。metrics.incomplete_lessons 按节给缺项。自定义网页参考 [结构模板](../assets/lesson.html) 和 compose.py 的输出标记，或先为自定义结构写等价检查并用漏项反例测试。无识别结果要查结构适配，不可直接判内容缺失。没有标签也可能有相应内容，标签齐全仍可能言之无物。普通报告继续用不带该开关的命令。
+
 ## 制作新稿
 
 将 [示例](../assets/example.json) 复制到任务目录并换成核实过的内容。每节 title、text 必填，可选 definition、source，question 与 answer 成对，image 为与底稿同目录或子目录的 PNG、JPEG，需 caption 和 source。文字按纯文本，插图重编码，图上可见隐私仍要另查。
+
+讲义每节填 definition 与 source、plain 白话解释、event 具体情境、text 讲解、steps 推理、question 变式和 answer 带理由的答案。steps 为按顺序排列的二元数组，每一对写观测与推断，如 `[["回包到达网关","去程已有证据，接着核对返回方向的目的地址"]]`。有图时另填 focus，说明读者按什么顺序查看哪处细节。Word、Markdown 和演示稿也会保留这些文字。
 
 ~~~text
 python -B scripts/compose.py draft.json report.docx

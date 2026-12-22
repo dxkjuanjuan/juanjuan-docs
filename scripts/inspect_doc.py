@@ -145,9 +145,40 @@ def office(path, metrics, issues, pending, toc):
     return parts
 
 
-def web(path, metrics, issues, pending):
+def lesson_audit(doc, metrics, issues, pending):
+    links = set(doc.xpath("//aside//nav//a/@href"))
+    units = doc.xpath("//main/section | //main/article[contains(concat(' ', normalize-space(@class), ' '),' concept ')]")
+    missing = {}
+    if not units:
+        issues.append("no_lesson_units")
+    for i, unit in enumerate(units, 1):
+        anchor = unit.get("id", "")
+        absent = []
+        if not anchor or "#" + anchor not in links:
+            absent.append("sidebar")
+        for label, selector in {
+            "definition": ".//blockquote | .//*[@class='definition']",
+            "source": ".//small | .//*[@class='source']",
+            "plain": ".//*[@class='plain']", "event": ".//*[@class='event']",
+            "steps": ".//ol[@class='reasoning']/li",
+            "question": ".//details/summary | .//*[@class='quiz']",
+            "answer": ".//details/p | .//*[@class='quiz']//button",
+        }.items():
+            if not any(x.text_content().strip() for x in unit.xpath(selector)):
+                absent.append(label)
+        if absent:
+            missing[anchor or f"unit-{i}"] = absent
+    metrics.update(lesson_units=len(units), incomplete_lessons=missing)
+    if missing:
+        issues.append("missing_lesson_components")
+    pending.extend(["plain_language", "trace_reasoning", "unseen_variant", "line_width", "figure_alignment"])
+
+
+def web(path, metrics, issues, pending, lesson):
     doc = html.document_fromstring(path.read_text(encoding="utf-8-sig"),
                                    parser=html.HTMLParser(no_network=True))
+    if lesson:
+        lesson_audit(doc, metrics, issues, pending)
     ids = Counter(doc.xpath("//*[@id]/@id"))
     broken = {unquote(x[1:]) for x in doc.xpath("//a/@href") if x.startswith("#") and len(x) > 1}
     broken -= set(ids) | set(doc.xpath("//a/@name"))
@@ -175,15 +206,17 @@ def web(path, metrics, issues, pending):
     return [el.text_content().strip() for el in doc.xpath("//h1|//h2|//h3|//p|//li|//td|//th|//figcaption|//summary")]
 
 
-def inspect_file(path, toc=False, extract=None):
+def inspect_file(path, toc=False, extract=None, lesson=False):
     path = Path(path)
     digest = fingerprint(path)
     metrics, issues, pending = {}, [], ["source_coverage", "claims", "visual_review"]
     ext = path.suffix.lower()
+    if lesson and ext not in (".html", ".htm"):
+        raise ValueError("--lesson requires HTML")
     if ext in (".docx", ".pptx"):
         parts = office(path, metrics, issues, pending, toc)
     elif ext in (".html", ".htm"):
-        parts = web(path, metrics, issues, pending)
+        parts = web(path, metrics, issues, pending, lesson)
     elif ext == ".pdf":
         from pypdf import PdfReader
         pdf = PdfReader(path)
@@ -216,6 +249,7 @@ if __name__ == "__main__":
     p.add_argument("path")
     p.add_argument("--toc", action="store_true", help="require Word TOC with page entries")
     p.add_argument("--extract", help="save a new UTF-8 file with located text")
+    p.add_argument("--lesson", action="store_true", help="verify lesson navigation and explanation coverage")
     args = p.parse_args()
     try:
         report = inspect_file(**vars(args))

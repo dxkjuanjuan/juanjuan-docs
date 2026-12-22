@@ -17,11 +17,15 @@ Python 3.10+。可在隔离环境中按需安装 [依赖](requirements.txt)。�
 ~~~text
 python -m pip install -r requirements.txt
 python -B scripts/compose.py assets/example.json example.html
-python -B scripts/inspect_doc.py example.html
+python -B scripts/inspect_doc.py example.html --lesson
 python -B -m unittest discover -s tests -v
 ~~~
 
 详见[本地工具](references/tools.md)、[统计分析](references/data.md)、[修改与验收](references/review.md)。请核对跳过的测试及实际客户端能力，勿将通用底稿当作模板成品。输入、输出和证据留在私有任务目录，不要提交到仓库。
+
+## 版本 1.1.0
+
+[讲义工作流](references/lesson.md)增加侧栏目录、中文行宽、图注阅读指引、通俗解释、事件推演和变式练习。生成 HTML 后用 --lesson 定位每节缺项，再用实际阅读器核对内容、交互和分页。检查器无法判断解释是否正确、学习者是否理解。旧 JSON 仍可制作普通草稿。
 
 ## 版本 1.0.0
 
