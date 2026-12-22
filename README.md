@@ -23,6 +23,17 @@ python -B -m unittest discover -s tests -v
 
 详见[本地工具](references/tools.md)、[统计分析](references/data.md)、[修改与验收](references/review.md)。请核对跳过的测试及实际客户端能力，勿将通用底稿当作模板成品。输入、输出和证据留在私有任务目录，不要提交到仓库。
 
+## 版本 1.2.0
+
+核心概念从前置知识讲起，嵌入原图并逐步解读。增加离线阅读检查，需要 Node.js、Playwright 与 Chromium。在上面的 example.html 生成后运行以下命令。
+
+~~~text
+node scripts/teaching.cjs example.html assets/reading.json
+node --test tests/teaching.test.cjs
+~~~
+
+[按节登记推理和读图任务](references/tools.md)。程序会定位被跳过的步骤、漏登记的图、图文分离和展示尺寸问题。reader_required 表示仍须安排真实阅读和迁移题检查，不代表内容已经教会读者。
+
 ## 版本 1.1.0
 
 [讲义工作流](references/lesson.md)增加侧栏目录、中文行宽、图注阅读指引、通俗解释、事件推演和变式练习。生成 HTML 后用 --lesson 定位每节缺项，再用实际阅读器核对内容、交互和分页。检查器无法判断解释是否正确、学习者是否理解。旧 JSON 仍可制作普通草稿。

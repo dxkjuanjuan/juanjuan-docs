@@ -16,6 +16,21 @@ python -B scripts/inspect_doc.py guide.pdf --extract guide.txt
 
 仅 HTML 讲义启用 --lesson。按 main 直属的 section 或 article.concept 逐节查侧栏链接、定义、出处、白话、事件、推理、问题和答案。metrics.incomplete_lessons 按节给缺项。自定义网页参考 [结构模板](../assets/lesson.html) 和 compose.py 的输出标记，或先为自定义结构写等价检查并用漏项反例测试。无识别结果要查结构适配，不可直接判内容缺失。没有标签也可能有相应内容，标签齐全仍可能言之无物。普通报告继续用不带该开关的命令。
 
+### 在真实窗口检查讲解过程
+
+使用 Node.js、Playwright 和 Chromium。先按读者目标列出问题及必经的推理步骤，保留原始问题。制稿后为每一步标记正文中可定位的核心短语。给每张教学图标出图号、紧邻的读图提示、图后解释、实测能辨认关键细节的最小展示宽度。保留计划与文件摘要，改稿时禁止为过检删掉问题。私有记录留在任务目录。
+
+~~~text
+node scripts/teaching.cjs example.html assets/reading.json
+node --test tests/teaching.test.cjs
+~~~
+
+可在命令末尾追加可信浏览器可执行文件路径。测试可设 TEACHING_BROWSER。计划中的 units 以 target 指向章节 id，question 是闭卷变式，chain 是依次出现的正文短语。以 [样例](../assets/reading.json) 为起点。图文讲义在 figures 中逐图填写对象，例如 `{"caption":"图 2-1","before":"先找左侧","after":"读数差了两格","minWidth":290}`。用可见的 figure 和 figcaption 包裹图片、SVG 或带可访问名称的图示。自动检查只覆盖登记项目，另对照原始材料清点，不能用空清单绕过读图。纯文字示例可保留空 figures。
+
+检查器在断网、禁脚本的浏览器里用 360、768、1024、1440 像素宽度查看正文，检查步骤顺序、被隐藏或越界的文字、未加载或过小的图片、图前图后缺解释和大幅分离。异常退出 2。输出 reader_required 时仍须人工实读，不能宣称学习有效。检查结果只适用于给定 HTML 和计划。关键词命中不能判断逻辑是否成立。动态生成的内容另用可信环境运行并保存渲染后的静态副本，交互和原始文件再单测。
+
+按问题遮住答案，用未演示的条件尝试独立解题。记录第一处读不懂的原句、要补的知识、回读位置和哪些答案靠已有知识猜出。只有得到授权才使用独立子代理，限制其只看目标材料。分别报告首次阅读和复读，模型耗时与真人估时须分开，无实测不得宣称真实掌握。失败时把缺失的中间推导加入计划，再重验成品。
+
 ## 制作新稿
 
 将 [示例](../assets/example.json) 复制到任务目录并换成核实过的内容。每节 title、text 必填，可选 definition、source，question 与 answer 成对，image 为与底稿同目录或子目录的 PNG、JPEG，需 caption 和 source。文字按纯文本，插图重编码，图上可见隐私仍要另查。
