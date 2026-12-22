@@ -28,9 +28,17 @@ function validate(plan) {
     }
     ids.add(u.target)
     for (const f of u.figures) {
+      if (f?.pair !== undefined && typeof f.pair !== 'boolean') throw Error('pair must be boolean')
       if (![f?.caption,f?.before,f?.after].every(text) || !(Number.isFinite(f.minWidth) && f.minWidth > 0)) {
         throw Error('Each figure needs caption, before, after and positive minWidth in CSS pixels')
       }
+    }
+  }
+  for (const u of plan.units) {
+    if (u.depends !== undefined && (!Array.isArray(u.depends) || !u.depends.length ||
+        u.depends.some(d => !ids.has(d?.from) || d.from === u.target ||
+          ![d.taught,d.recall,d.use].every(text) || d.recall.trim() === d.use.trim()))) {
+      throw Error('depends needs a different registered unit, taught, recall and use')
     }
   }
 }
@@ -42,6 +50,8 @@ function measure(units) {
   const visible = el => el.getClientRects().length && el.getBoundingClientRect().width > 0 &&
     el.checkVisibility({opacityProperty:true,visibilityProperty:true})
   const spoken = el => clean(el.innerText || '')
+  const paragraphs = root => [...root.querySelectorAll('p,pre,li,blockquote,td,summary,h2,h3')]
+    .filter(x=>visible(x) && !x.closest('figure,nav,aside') && !x.querySelector('p,li'))
   const issue = (target,code,detail) => issues.push({width,target,code,detail})
   if (document.documentElement.scrollWidth > width+1) issue('page','horizontal_overflow',document.documentElement.scrollWidth)
   for (const u of units) {
@@ -66,9 +76,19 @@ function measure(units) {
         if (before.includes(clean(answer))) issue(target,'early_answer',q.ask)
       }
     }
-    const prose = [...root.querySelectorAll('p,pre,li,blockquote,td,summary,h2,h3')]
-      .filter(x=>visible(x) && !x.closest('figure,nav,aside') && !x.querySelector('p,li'))
+    const prose = paragraphs(root)
     const content = prose.map(spoken).join('\n')
+    for (const d of u.depends || []) {
+      const source = document.getElementById(d.from)
+      const taught = source && paragraphs(source).find(el=>spoken(el).includes(clean(d.taught)))
+      if (!taught) issue(target,'missing_prerequisite',d.from+' '+d.taught)
+      else if (!(taught.compareDocumentPosition(root) & Node.DOCUMENT_POSITION_FOLLOWING))
+        issue(target,'late_prerequisite',d.from+' '+d.taught)
+      const first = content.indexOf(clean(d.use))
+      if (first < 0) issue(target,'missing_application',d.use)
+      else if (!content.slice(0,first).includes(clean(d.recall)))
+        issue(target,'missing_recall',d.recall+' → '+d.use)
+    }
     // Anchor at the first application. A later recap cannot repair a premature jump.
     for (const b of u.bridges || []) {
       const use = clean(b.use), first = content.indexOf(use)
@@ -116,6 +136,11 @@ function measure(units) {
       }
       const media=[...fig.querySelectorAll('img,svg,[role="img"][aria-label]')].filter(visible)
       if(!media.length) issue(target,'missing_image',f.caption)
+      if (f.pair) {
+        const sources = new Set(media.filter(el=>el.tagName==='IMG')
+          .map(el=>(el.currentSrc || '').split('#')[0]).filter(Boolean))
+        if (sources.size < 2) issue(target,'missing_pair',f.caption)
+      }
       for (const img of media) {
         const rect=img.getBoundingClientRect()
         let left=Math.max(0,rect.left),right=Math.min(width,rect.right)

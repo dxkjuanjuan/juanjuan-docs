@@ -2,6 +2,7 @@
 import argparse
 import json
 from pathlib import Path
+import re
 import sys
 from uuid import uuid4
 
@@ -48,6 +49,30 @@ def prepare(lesson, plan, lock):
     return {"trial": trial, "questions": prompts}
 
 
+def delivery_verified(access):
+    """Check declared page evidence, not the contents of the image or the log."""
+    if access.get("delivery", "document") == "document" and not any(
+        field in access for field in ("pages", "page_count", "coverage")
+    ):
+        return True
+    rows = access.get("pages")
+    count = access.get("page_count")
+    coverage = access.get("coverage")
+    if (access.get("delivery") != "pages" or type(count) is not int or count < 1
+            or not isinstance(rows, list) or len(rows) != count
+            or not isinstance(coverage, str) or not coverage.strip()):
+        return False
+    for index, row in enumerate(rows, 1):
+        if not isinstance(row, dict) or type(row.get("index")) is not int or row["index"] != index:
+            return False
+        section, sent = row.get("expected"), row.get("sent")
+        if (not isinstance(section, str) or not section.strip() or section != row.get("observed")
+                or not isinstance(sent, str) or not re.fullmatch(r"[a-f0-9]{64}", sent)
+                or sent != row.get("received")):
+            return False
+    return True
+
+
 def check(lesson, plan, lock, reading):
     state = read_json(lock)
     trial = required(state, "trial")
@@ -65,7 +90,7 @@ def check(lesson, plan, lock, reading):
     answers = unique(record["answers"])
     if answers.keys() != questions.keys():
         raise ValueError("answer IDs differ from plan")
-    gaps, independent, procedures = [], [], []
+    gaps, independent, procedures, extensions = [], [], [], []
     for key, question in questions.items():
         entry = answers[key]
         required(entry, "answer")
@@ -75,7 +100,10 @@ def check(lesson, plan, lock, reading):
             raise ValueError("invalid grade")
         if question["kind"] == "procedure":
             procedures.append(key)
-        if grade != "independent":
+        if question["kind"] == "extension":
+            extensions.append(dict(id=key, grade=grade, basis=basis,
+                                   gap=required(entry, "gap") if grade != "independent" else None))
+        elif grade != "independent":
             gaps.append(dict(id=key, basis=basis, grade=grade, gap=required(entry, "gap")))
         elif mode == "blind":
             independent.append(key)
@@ -85,9 +113,10 @@ def check(lesson, plan, lock, reading):
     access = record.get("access")
     recorded = (isinstance(access, dict) and access.get("result") == "within_scope"
                 and type(access.get("closed_calls")) is int and access["closed_calls"] == 0
-                and isinstance(access.get("basis"), str) and access["basis"].strip())
+                and isinstance(access.get("basis"), str) and access["basis"].strip()
+                and delivery_verified(access))
     if mode == "blind" and reader == "model" and not recorded:
-        independent = []
+        independent, extensions = [], []
         status = "audit_required"
     elif gaps:
         status = "revise"
@@ -96,7 +125,7 @@ def check(lesson, plan, lock, reading):
     else:
         status = "simulation_only" if reader == "model" else "reader_record_only"
     return dict(trial=trial, status=status, reader=reader, mode=mode, independent=independent,
-                gaps=gaps, practice_unverified=procedures)
+                gaps=gaps, practice_unverified=procedures, extensions=extensions)
 
 
 if __name__ == "__main__":

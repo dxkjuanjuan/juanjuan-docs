@@ -31,6 +31,29 @@ test('先说明要解决的判断和计量基础，再首次计算并把结果�
  assert.ok((await check(page.replace('应该提前关阀','得六格'))).includes('missing_decision'))
  await assert.rejects(inspect(page,{units:[{...study.units[0],bridges:[{...transition,basics:[]}]}]},browser),/bridge/)
 })
+test('章节依赖按读者看到的顺序检查，跨节回顾必须早于首次应用',async()=>{
+ const {inspect}=require(script)
+ const start='<section id="base"><p>从刻度读出水位</p><p>刻度每格一升</p></section>'
+ const a={target:'base',question:'刻度怎么读',chain:['读出水位','每格一升'],figures:[]}
+ const b={...plan.units[0],depends:[{from:'base',taught:'每格一升',recall:'沿用刻度',use:'每分钟上升'}]}
+ const page=doc.replace('<main>','<main>'+start).replace('<p>每分钟','<p>沿用刻度</p><p>每分钟')
+ const inspectBoth=async html=>(await inspect(html,{units:[b,a]},browser)).issues.map(x=>x.code)
+ assert.deepEqual(await inspectBoth(page),[])
+ assert.ok((await inspectBoth(page.replace(start,'').replace('</main>',start+'</main>'))).includes('late_prerequisite'))
+ assert.ok((await inspectBoth(page.replace('沿用刻度','另起一题'))).includes('missing_recall'))
+ assert.ok((await inspectBoth(page.replace('<p>水位变化','<p>每分钟上升</p><p>水位变化'))).includes('missing_recall'))
+ await assert.rejects(inspect(page,{units:[b]},browser),/depends/)
+})
+test('要求读者比较两处原图时，同一张图放两次不能通过',async()=>{
+ const {inspect}=require(script)
+ const pair={units:[{...plan.units[0],figures:[{...plan.units[0].figures[0],pair:true}]}]}
+ const img=doc.match(/<img [^>]*>/)[0]
+ const codes=async src=>(await inspect(src,pair,browser)).issues.map(x=>x.code)
+ assert.ok((await codes(doc)).includes('missing_pair'))
+ assert.ok((await codes(doc.replace(img,img+img))).includes('missing_pair'))
+ const other='<img alt="水位二" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2212%22 height=%2212%22/%3E">'
+ assert.deepEqual(await codes(doc.replace(img,img+other)),[])
+})
 async function review(body){
  const {inspect}=require(script)
  return (await inspect(body,plan,browser)).issues.map(x=>x.code)

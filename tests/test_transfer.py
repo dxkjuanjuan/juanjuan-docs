@@ -94,6 +94,36 @@ class TransferTests(unittest.TestCase):
             self.assertEqual(result["independent"], [])
             self.assertEqual(result["status"], "audit_required")
 
+    def test_image_delivery_needs_coverage_and_the_actual_returned_pages(self):
+        self.execute("prepare")
+        audit = self.record["access"]
+        audit["delivery"] = "pages"
+        first = dict(index=1, expected="start", observed="start", sent="a"*64, received="a"*64)
+        last = dict(index=2, expected="end", observed="end", sent="b"*64, received="b"*64)
+        audit.update(page_count=2, coverage="Checked the first and last paragraphs of both sections")
+        for rows in [[], [first], [first, first], [last, first], [first,dict(last,observed="start")],
+                     [first,dict(last,received="a"*64)], [first,dict(last,sent="?",received="?")]]:
+            audit["pages"] = rows
+            report = self.execute("check", 2)
+            self.assertEqual(report["status"], "audit_required")
+            self.assertEqual(report["independent"], [])
+        audit["pages"] = [first,last]
+        self.assertEqual(self.execute("check")["status"], "simulation_only")
+        audit["coverage"] = ""
+        self.assertEqual(self.execute("check", 2)["status"], "audit_required")
+
+    def test_extension_is_not_a_core_success_or_blocker(self):
+        self.plan["questions"][0]["kind"] = "extension"
+        self.save("plan.json", self.plan)
+        self.execute("prepare")
+        result = self.execute("check")
+        self.assertEqual(result["independent"], ["b"])
+        self.assertEqual(result["extensions"][0]["id"], "a")
+        self.record["answers"][0].update(grade="partial", gap="outside stated scope")
+        result = self.execute("check")
+        self.assertEqual(result["status"], "simulation_only")
+        self.assertEqual(result["extensions"][0]["grade"], "partial")
+
     def test_changed_lesson_and_changed_plan(self):
         self.execute("prepare")
         self.lesson.write_text("modified", encoding="utf8")
