@@ -14,6 +14,10 @@ function validate(plan) {
         new Set(u.chain.map(x=>x.trim())).size !== u.chain.length || !Array.isArray(u.figures)) {
       throw Error('Each unit needs a unique target, question, ordered distinct chain and figures')
     }
+    if (u.prompts !== undefined && (!Array.isArray(u.prompts) || u.prompts.some(q =>
+      !text(q?.ask) || !Array.isArray(q.spoilers) || q.spoilers.length===0 || !q.spoilers.every(text)))) {
+      throw Error('Each prompt needs ask and nonempty spoilers')
+    }
     ids.add(u.target)
     for (const f of u.figures) {
       if (![f?.caption,f?.before,f?.after].every(text) || !(Number.isFinite(f.minWidth) && f.minWidth > 0)) {
@@ -40,6 +44,20 @@ function measure(units) {
       continue
     }
     const root = nodes[0]
+    // Only compare explicit answer fragments with text visible up to the question.
+    // A heading, caption or the question itself can reveal the answer.
+    for (const q of u.prompts || []) {
+      const blocks = [...root.querySelectorAll('summary,button,p,h1,h2,h3,h4,figcaption,td,th,pre,li,label')].filter(visible)
+      const end = blocks.findIndex(b=>spoken(b).includes(clean(q.ask)))
+      if (end < 0) {
+        issue(target,'missing_prompt',q.ask)
+        continue
+      }
+      const before = blocks.slice(0,end+1).map(spoken).join('\\n')
+      for (const answer of q.spoilers) {
+        if (before.includes(clean(answer))) issue(target,'early_answer',q.ask)
+      }
+    }
     const prose = [...root.querySelectorAll('p,pre,li,blockquote,td,summary,h2,h3')]
       .filter(x=>visible(x) && !x.closest('figure,nav,aside') && !x.querySelector('p,li'))
     const content = prose.map(spoken).join('\n')

@@ -23,6 +23,10 @@ python -B -m unittest discover -s tests -v
 
 详见[本地工具](references/tools.md)、[统计分析](references/data.md)、[修改与验收](references/review.md)。请核对跳过的测试及实际客户端能力，勿将通用底稿当作模板成品。输入、输出和证据留在私有任务目录，不要提交到仓库。
 
+## 版本 1.3.0
+
+新增[闭卷迁移验收](references/transfer.md)，用单独保管的判据检查学习材料能否帮助读者解决陌生问题。transfer.py 将原稿、题目和轮次绑定，区分独立作答、复读和操作复测。模型试读缺少访问核查时不计独立成绩。teaching.cjs 可标记题干前已经出现的答案。脚本校验记录一致性，实际工具越权和答题质量仍由审查者核实。
+
 ## 版本 1.2.0
 
 核心概念从前置知识讲起，嵌入原图并逐步解读。增加离线阅读检查，需要 Node.js、Playwright 与 Chromium。在上面的 example.html 生成后运行以下命令。
