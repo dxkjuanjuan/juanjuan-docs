@@ -96,3 +96,104 @@ test('完整讲解仍待读者验证，删推理、把图移到文末、藏起�
  assert.ok((await review(doc.replace(image,'').replace('</section>',image+'</section>'))).includes('missing_reading'))
 })
 test('空计划不能通过验收',async()=>{const {inspect}=require(script);await assert.rejects(inspect(doc,{units:[]},browser),/units/)})
+
+test('课堂检查不能拿摘要充当定义来源，也不能用只有标题的练习冒充可解的变式',async()=>{
+ const {inspect}=require(script)
+ for(const weak of [{locator:'截图见附件'},{authority:'夸克 AI 总结.docx'},{locator:'小节 待核实'},{url:'https://user:pass@test.invalid/' }]){
+   await assert.rejects(inspect(doc,{units:[{...plan.units[0],concepts:[{...baseConcept,...weak}]}]},browser),/concept/)
+ }
+ const before=doc.replace('section id=unit','section id=unit data-course').replace('<img ','<img data-frame="unit-f1" ').replace('图一 水位','图一 水位 00:00:02')
+ const note={id:'unit-n1',quote:'都能装满',basis:'平均速度',paragraph:5,verdict:'补充条件',reason:'需要保持进水速度恒定'}
+ const material={frames:[{id:'unit-f1',stamp:'00:00:02'}],notes:[note]}
+ const trace='<div data-note="unit-n1" data-basis="平均速度">AI 总结 第5段 都能装满 补充条件 <span>需要保持进水速度恒定</span></div>'
+ const transfer={answer:'水位只升一格',why:'时间缩短一半',verify:'用相邻刻度读差'}
+ const ask='<details data-exercise><summary>换一个水箱还会算吗？</summary><p>水位只升一格，时间缩短一半。</p><p>用相邻刻度读差。</p></details>'
+ const page=before.replace('</section>',trace+ask+'</section>')
+ const u={...plan.units[0],material,transfer,figures:[{...plan.units[0].figures[0],frameIds:['unit-f1']}],bridges:[{need:'水位变化',basics:['每分钟'],use:'相乘',result:'只开半分钟'}]}
+ const check=async (body,unit=u)=>(await inspect(body,{mode:'course',units:[unit]},browser)).issues.map(x=>x.code)
+ for(const bad of [{figures:[]},{bridges:undefined},{material:undefined},{transfer:undefined}]){
+   await assert.rejects(check(page,{...u,...bad}),/course/i)
+ }
+ assert.deepEqual(await check(page),[])
+ assert.ok((await review(page)).includes('course_plan_required'))
+ assert.ok((await check(page.replace('00:00:02','00:00:09'))).includes('course_frame'))
+ assert.ok((await check(page.replace('00:00:02','00:00:02.150'))).includes('course_frame'))
+ await assert.rejects(check(page,{...u,figures:[{...u.figures[0],frameIds:['missing-f1']}]}),/course/i)
+ const paired=page.replace(/<img [^>]+>/,m=>m+m.replace('unit-f1','unit-f2')).replace('水位 00:00:02','水位 左 00:00:02 右 00:00:04')
+ const pairUnit={...u,material:{...material,frames:[...material.frames,{id:'unit-f2',stamp:'00:00:04'}]},figures:[{...u.figures[0],frameIds:['unit-f1','unit-f2']}]}
+ assert.deepEqual(await check(paired,pairUnit),[])
+ const reverse=paired.replace('<figure>','<figure style="display:flex;flex-direction:column"><style>img[data-frame="unit-f2"]{order:-1}</style>')
+ assert.ok((await check(reverse,pairUnit)).includes('frame_visual_order'))
+ const swapped=paired.replace('左 00:00:02 右 00:00:04','左 00:00:04 右 00:00:02')
+ assert.ok((await check(swapped,pairUnit)).includes('course_frame'))
+
+ const integrated={...u,material:{...material,notes:[{...note,display:'integrated'}]}}
+ assert.deepEqual(await check(page.replace('AI 总结 第5段 都能装满 补充条件 ',''),integrated),[])
+ for (const style of ['color:transparent','height:0;display:block;overflow:hidden']) {
+   assert.ok((await check(page.replace('<span>需要','<span style="'+style+'">需要'))).includes('course_note'))
+ }
+ const choice={...u,question:'水位只升一格还是两格？'}
+ const listed=page.replace(u.question,choice.question)
+ assert.deepEqual(await check(listed,choice),[])
+ assert.ok((await check(listed.replace('先看纵轴','正确答案是水位只升一格。先看纵轴'),choice)).includes('early_answer'))
+ assert.ok((await check(page.replace('<span>需要','<span style="opacity:0">需要'))).includes('course_note'))
+ assert.ok((await check(page.replace(ask,''))).includes('course_question'))
+ assert.ok((await check(page.replace('相邻刻度','其他办法'))).includes('course_solution'))
+ assert.ok((await check(page.replace('<details data-exercise>','<details data-exercise open>'))).includes('course_question'))
+ assert.ok((await check(page.replace('先看纵轴','水位只升一格。先看纵轴'))).includes('early_answer'))
+ assert.ok((await check(page.replace('看起点','<span style="font-size:0">看起点</span>'))).includes('core_plain'))
+ assert.ok((await check(page.replace('图一 水位','图一 水位').replace('<figure>','<div style="height:1px;overflow:hidden"><figure>').replace('</figure>','</figure></div>'))).includes('clipped_figure'))
+})
+
+test('在实际展开、切换、回退后查字号、标签换行、遮挡和资源依赖',async()=>{
+ const {interact}=require(path.resolve(path.dirname(script),'runtime.cjs'))
+ const content='<meta charset="utf-8"><style>body{margin:12px}#value{display:inline-block}</style>' +
+  '<details><summary>读示数</summary><button>切换</button><span id="value">18 / 30</span></details>' +
+  '<script>document.querySelector("button").onclick=()=>document.querySelector("#value").textContent="示数已改变"</script>'
+ const states=[
+  {name:'读数',steps:[{click:'summary'}],expect:[{selector:'#value',contains:'18 / 30',oneLine:true,inView:true}]},
+  {name:'改变',steps:[{click:'button'}],expect:[{selector:'#value',contains:'示数已改变',changed:'text'}]},
+  {name:'关闭',steps:[{click:'summary'}],expect:[{selector:'summary'}],hidden:['#value']}]
+ const check=async (s,sequence=states)=>interact(s,{states:sequence},browser)
+ await assert.rejects(check(content,[]),/states/)
+ await assert.rejects(check(content,[{name:'空',steps:[],expect:[]}]),/state/)
+ const clean=await check(content)
+ assert.deepEqual(clean.issues,[])
+ assert.equal(clean.status,'reader_required')
+ assert.ok(clean.visited.some(x=>x.width===320 && x.name==='改变'))
+ const inert=await check(content.replace(/<script>.*<\/script>/,'').replace('18 / 30','18 / 30 示数已改变'),states.slice(0,2))
+ assert.ok(inert.issues.some(x=>x.code==='unchanged'))
+ const zoom='<div style="width:250px;overflow:auto;"><div id="img" style="height:100px;width:2200px">图示</div></div>'
+ const checkZoom=async s=>check(s,[{name:'放大',steps:[],expect:[{selector:'#img',pan:true}]}])
+ assert.deepEqual((await checkZoom(zoom)).issues,[])
+ assert.ok((await checkZoom(zoom.replace('auto','hidden'))).issues.some(x=>x.code==='clipped'))
+ for (const [bad,code] of [
+  [content.replace('inline-block','inline-block;width:27px'),'split_label'],
+  [content.replace('inline-block','inline-block;opacity:0'),'unreadable'],
+  [content.replace('inline-block','inline-block;color:transparent'),'unreadable'],
+  [content.replace('inline-block','inline-block;height:2px;overflow:hidden'),'clipped'],
+  [content.replace('示数已改变','没有改变'),'wrong_text'],
+  [content.replace('</details>','<div style="position:fixed;top:0;left:0;width:100%;height:100%;background:white;pointer-events:auto"></div></details>'),'obscured'],
+  [content+'<img src="https://example.org/never-fetch.png">','external_resource']
+ ]){
+    const result=await check(bad,code==='wrong_text'?states:states.slice(0,1))
+    assert.ok(result.issues.some(i=>i.code===code),code+' '+JSON.stringify(result.issues).slice(0,250))
+ }
+})
+
+test('图形状态必须与解说同步，不能只更新文字',async()=>{
+ const {interact}=require(path.resolve(path.dirname(script),'runtime.cjs'))
+ const html='<svg width="100" height="70"><rect id="tank" width="80" height="60" fill="#2f6381"/></svg>'+
+ '<p id="label">60</p><button>减半</button><script>document.querySelector("button").onclick=()=>{document.querySelector("#label").textContent="30";document.querySelector("#tank").setAttribute("height","30")}</script>'
+ const states=[{name:'减半',steps:[{click:'button'}],expect:[{selector:'#label',changed:'text',contains:'30'},
+   {selector:'#tank',attributes:{height:'30',fill:'#2f6381'}}]}]
+ const testPage=(body,plan=states)=>interact(body,{states:plan},browser)
+ assert.deepEqual((await testPage(html)).issues,[])
+ const stale=await testPage(html.replace('"height","30"','"height","60"'))
+ assert.ok(stale.issues.some(x=>x.code==='wrong_attribute'))
+ const pinned=await testPage(html.replace('<rect id="tank"','<rect id="tank" style="height:60px"'))
+ assert.deepEqual(pinned.issues.filter(x=>x.code==='wrong_geometry').map(x=>x.width),[320,390,768,1024,1440])
+ for(const attributes of [[],{}, {height:30}, {'':'30'}]){
+   await assert.rejects(testPage(html,[{...states[0],expect:[{selector:'#tank',attributes}]}]),/expectation/)
+ }
+})

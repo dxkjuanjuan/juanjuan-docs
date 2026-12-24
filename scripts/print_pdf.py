@@ -36,6 +36,15 @@ def render(src, dest, browser, notes):
         raise ValueError("destination already exists")
     doc = html.document_fromstring(src.read_text(encoding="utf-8-sig"),
                                    parser=html.HTMLParser(no_network=True))
+    # Only the packaged viewer is dispensable. Never execute scripts to print.
+    template = Path(__file__).resolve().parents[1] / "assets/lesson.html"
+    if template.is_file() and doc.xpath("//script"):
+        base = html.document_fromstring(template.read_text(encoding="utf-8"))
+        for tag in ("script", "dialog"):
+            actual, fixed = doc.xpath("//" + tag), base.xpath("//" + tag)
+            if len(actual) == len(fixed) == 1 and (
+                    html.tostring(actual[0], with_tail=False) == html.tostring(fixed[0], with_tail=False)):
+                actual[0].drop_tree()
     if doc.xpath("//script|//iframe|//object|//embed|//link|//base|//meta[@http-equiv]|//form"):
         raise ValueError("static HTML only, use a separate browser review for interactive material")
     if any(not u.startswith("data:image/") for u in doc.xpath("//@src")):

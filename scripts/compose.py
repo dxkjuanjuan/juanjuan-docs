@@ -10,32 +10,101 @@ from json_input import read_json
 from concepts import validate_concept, citation, FIELDS
 
 
+def validate_table(row):
+    grid = row["table"]
+    if row.get("image") or row.get("focus"):
+        raise ValueError("use one image or one native table per draft section")
+    if not all(isinstance(row.get(k), str) and row[k].strip() for k in ("lead_in","caption","source")):
+        raise ValueError("native table needs lead_in, caption and source")
+    if not isinstance(grid, dict) or set(grid) != {"headers","rows"}:
+        raise ValueError("table requires headers and rows")
+    headings, values = grid["headers"], grid["rows"]
+    if not isinstance(headings, list) or not headings or not isinstance(values, list) or not values:
+        raise ValueError("empty table")
+    for line in [headings, *values]:
+        if (not isinstance(line, list) or len(line) != len(headings) or
+                any(not isinstance(cell,str) or not cell.strip() or "\n" in cell or "\r" in cell for cell in line)):
+            raise ValueError("provide explicit, single-line text or marked missing values for each cell")
+
+
+def html_table(row):
+    grid = row["table"]
+    headers = "".join(f'<th scope="col">{escape(s)}</th>' for s in grid["headers"])
+    rows = "".join("<tr>"+"".join(f"<td>{escape(s)}</td>" for s in line)+"</tr>" for line in grid["rows"])
+    return (f'<p class="lead-in">{escape(row["lead_in"])}</p>'
+            f'<div class="scroll" role="region" tabindex="0" aria-label="{escape(row["caption"])}">'
+            f'<table><caption>{escape(row["caption"])}</caption><thead><tr>{headers}</tr></thead>'
+            f'<tbody>{rows}</tbody></table></div>')
+
+
+def md_table(row):
+    def cells(values):
+        return "| " + " | ".join(c.replace("|",r"\|") for c in values) + " |"
+    grid = row["table"]
+    return [row["lead_in"], row["caption"], "\n".join([cells(grid["headers"]),
+        cells(["---"]*len(grid["headers"])), *(cells(r) for r in grid["rows"])])]
+
+
+def docx_table(doc, row):
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from docx.shared import Pt
+    grid = row["table"]
+    doc.add_paragraph(row["lead_in"]).paragraph_format.keep_with_next = True
+    cap = doc.add_paragraph(row["caption"], "Caption")
+    cap.paragraph_format.keep_with_next = True
+    cap.alignment = 1
+    table = doc.add_table(rows=0,cols=len(grid["headers"]))
+    table.style = "Table Grid"
+    for n, line in enumerate([grid["headers"], *grid["rows"]]):
+        tr = table.add_row()
+        tr._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
+        if n == 0:
+            tr._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))
+        for cell,value in zip(tr.cells,line):
+            p = cell.paragraphs[0]
+            p.paragraph_format.space_after = Pt(2)
+            p.paragraph_format.space_before = Pt(2)
+            run = p.add_run(value)
+            run.bold = n == 0
+            if n == 0:
+                shade = OxmlElement("w:shd")
+                shade.set(qn("w:fill"),"E6EEF6")
+                cell._tc.get_or_add_tcPr().append(shade)
+
+
 def prepare(source):
     draft = read_json(source)
     if not draft["title"].strip() or not isinstance(draft["sections"], list) or not draft["sections"]:
         raise ValueError("title and sections required")
-    lesson = draft.get("kind") == "lesson" or any(
-        (set(FIELDS) | {"steps"}) & set(r) for r in draft["sections"])
+    lesson = draft.get("kind") == "lesson" or (
+        draft.get("kind") != "report" and any(
+            (set(FIELDS) | {"steps", "url"}) & set(r) for r in draft["sections"]))
     terms = set()
     for row in draft["sections"]:
         if not row["title"].strip() or not row["text"].strip():
             raise ValueError("section title and text required")
         if bool(row.get("question")) != bool(row.get("answer")):
             raise ValueError("include both question and answer")
-        if lesson:
+        if lesson or (set(FIELDS) | {"url"}) & set(row):
             validate_concept(row)
             term = row["term"].strip()
             if term in terms:
                 raise ValueError("duplicate core concept: " + term)
             terms.add(term)
-        if set(row) - set(FIELDS) - {"title", "text", "image", "caption", "source", "question", "answer", "focus", "steps"}:
+        if set(row) - set(FIELDS) - {"title", "text", "image", "caption", "url", "source", "question", "answer", "focus", "steps", "lead_in", "point", "table"}:
             raise ValueError("unexpected section keys")
         if "steps" in row and (not isinstance(row["steps"], list) or not row["steps"] or any(
                 not isinstance(pair, list) or len(pair) != 2 or not all(
                     isinstance(x, str) and x.strip() for x in pair) for pair in row["steps"])):
             raise ValueError("steps needs pairs of observation and inference")
-        if row.get("focus") and not row.get("image"):
-            raise ValueError("focus requires image")
+        if "table" in row:
+            validate_table(row)
+        elif (row.get("focus") or row.get("lead_in")) and not row.get("image"):
+            raise ValueError("focus and lead_in require image")
+        for key in ("lead_in", "point", "focus"):
+            if key in row and (not isinstance(row[key], str) or not row[key].strip()):
+                raise ValueError(f"empty or invalid {key}")
         if row.get("image"):
             from PIL import Image, ImageOps
             rel = Path(row["image"])
@@ -67,17 +136,21 @@ def as_html(draft):
         links.append(f'<a href="#s{i}">{i:02}　{heading}</a>')
         definition = ""
         if r.get("definition"):
+            ref = escape(citation(r))
+            if r.get("url"):
+                ref = f'<a href="{escape(r["url"])}" target="_blank" rel="noopener noreferrer">{ref}</a>'
             definition = (f'<div data-core="{escape(r["term"])}">'
                           f'<blockquote data-part="definition">{escape(r["definition"])}</blockquote>'
-                          f'<small class="source" data-part="source">{escape(citation(r))}</small>'
+                          f'<small class="source" data-part="source">{ref}</small>'
                           f'<p class="plain" data-part="plain">{escape(r["plain"])}</p>'
                           f'<p class="event" data-part="event">{escape(r["event"])}</p></div>')
-        picture, practice = "", ""
+        picture, practice = html_table(r) if "table" in r else "", ""
         if "bytes" in r:
             data = base64.b64encode(r["bytes"]).decode()
             caption = escape(r["caption"])
             focus = "<br>" + escape(r["focus"]) if r.get("focus") else ""
-            picture = (f'<figure><a href="#img{i}"><img id="img{i}" alt="{caption}" '
+            lead = f'<p class="lead-in">{escape(r["lead_in"])}</p>' if r.get("lead_in") else ""
+            picture = (f'{lead}<figure><a href="#img{i}" aria-label="放大 {caption}"><img id="img{i}" alt="{caption}" '
                        f'src="data:image/{r["mime"]};base64,{data}"></a><figcaption>{caption}{focus}</figcaption></figure>')
         if r.get("steps"):
             practice = '<ol class="reasoning">' + "".join(
@@ -89,7 +162,9 @@ def as_html(draft):
                         f'<p>{escape(r["text"])}</p></div><small>{escape(r.get("source",""))}</small>'
                         f'{practice}</section>')
     base = (Path(__file__).resolve().parents[1] / "assets/lesson.html").read_text(encoding="utf-8")
-    return base.replace("@@TITLE@@", title).replace("@@LINKS@@", "".join(links)).replace("@@BODY@@", "".join(sections))
+    import re
+    values = {"TITLE": title, "LINKS": "".join(links), "BODY": "".join(sections)}
+    return re.sub(r"@@(TITLE|LINKS|BODY)@@", lambda m: values[m[1]], base)
 
 
 def as_md(draft):
@@ -97,12 +172,39 @@ def as_md(draft):
     for r in draft["sections"]:
         lines.append("## " + r["title"])
         if r.get("definition"):
-            lines.extend(["> " + r["definition"], citation(r), r["plain"], r["event"]])
+            ref = citation(r)
+            if r.get("url"):
+                ref += " <" + r["url"] + ">"
+            lines.extend(["> " + r["definition"], ref, r["plain"], r["event"]])
+        if "table" in r:
+            lines.extend(md_table(r))
         if "bytes" in r:
+            if r.get("lead_in"):
+                lines.append(r["lead_in"])
             data = base64.b64encode(r["bytes"]).decode()
             lines.append(f'![{r["caption"]}](data:image/{r["mime"]};base64,{data})')
         lines.extend(r.get(k) for k in ("text", "source", "question", "answer") if r.get(k))
     return "\n\n".join(lines) + "\n"
+
+
+def add_docx_source(doc, row):
+    """Use a normal link relationship. No remote template or auto-updating field."""
+    p = doc.add_paragraph(style="Caption")
+    p.paragraph_format.keep_with_next = True
+    if not row.get("url"):
+        p.add_run(citation(row))
+        return
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from docx.opc.constants import RELATIONSHIP_TYPE as RT
+    from docx.shared import RGBColor
+    link = OxmlElement('w:hyperlink')
+    link.set(qn('r:id'), p.part.relate_to(row["url"], RT.HYPERLINK, is_external=True))
+    run = p.add_run(citation(row))
+    run.underline = True
+    run.font.color.rgb = RGBColor.from_string('1A5575')
+    link.append(run._r)
+    p._p.append(link)
 
 
 def as_docx(draft, output):
@@ -120,23 +222,31 @@ def as_docx(draft, output):
         style.element.rPr.rFonts.set(qn("w:eastAsia"), name)
         style.font.color.rgb = RGBColor.from_string("172B43")
     d.styles["Normal"].paragraph_format.line_spacing = 1.5
+    d.styles["Normal"].paragraph_format.space_after = Pt(5)
+    caption = d.styles["Caption"].paragraph_format
+    caption.space_before, caption.space_after = Pt(4), Pt(4)
+    caption.keep_with_next = False
     d.add_heading(draft["title"], 0)
     for r in draft["sections"]:
         d.add_heading(r["title"], 1)
         if r.get("definition"):
             d.add_paragraph().add_run(r["definition"]).bold = True
             d.paragraphs[-1].paragraph_format.keep_with_next = True
-            d.add_paragraph(citation(r), "Caption").paragraph_format.keep_with_next = True
+            add_docx_source(d, r)
             d.add_paragraph(r["plain"])
             d.add_paragraph(r["event"])
-        for line in r["text"].splitlines():
-            d.add_paragraph(line)
+        if "table" in r:
+            docx_table(d, r)
         if "bytes" in r:
+            if r.get("lead_in"):
+                d.add_paragraph(r["lead_in"]).paragraph_format.keep_with_next = True
             w, h = r["size"]
             d.add_picture(io.BytesIO(r["bytes"]), width=Cm(min(15, 16*w/h)))
             d.paragraphs[-1].paragraph_format.keep_with_next = True
             d.paragraphs[-1].alignment = 1
             d.add_paragraph(r["caption"], "Caption").alignment = 1
+        for line in r["text"].splitlines():
+            d.add_paragraph(line)
         if r.get("source"):
             d.add_paragraph(r["source"], "Caption")
         if r.get("question"):
@@ -146,39 +256,8 @@ def as_docx(draft, output):
 
 
 def as_slides(draft, output):
-    from pptx import Presentation
-    from pptx.util import Inches, Pt
-    from pptx.dml.color import RGBColor
-    from pptx.enum.text import MSO_AUTO_SIZE
-    deck = Presentation()
-    deck.slide_width = Inches(13.333)
-    def box(text, left, top, width, height, size, bold=False):
-        frame = slide.shapes.add_textbox(*map(Inches, [left, top, width, height])).text_frame
-        frame.word_wrap = True
-        frame.auto_size = MSO_AUTO_SIZE.NONE
-        frame.text = text
-        for p in frame.paragraphs:
-            p.font.name, p.font.size, p.font.bold = "Microsoft YaHei", Pt(size), bold
-            p.font.color.rgb = RGBColor.from_string("104E92" if bold else "19344A")
-    slide = deck.slides.add_slide(deck.slide_layouts[6])
-    box(draft["title"], 1, 2.5, 11, 3, 38, True)
-    for r in draft["sections"]:
-        slide = deck.slides.add_slide(deck.slide_layouts[6])
-        box(r["title"], .6, .38, 12, 1, 30, True)
-        left = .6
-        if "bytes" in r:
-            w, h = r["size"]
-            factor = min(5.5 / w, 4.1 / h)
-            slide.shapes.add_picture(io.BytesIO(r["bytes"]), Inches(.6), Inches(1.65),
-                                     Inches(w * factor), Inches(h * factor))
-            box(r["caption"], .6, 5.85, 5.6, .77, 14)
-            left = 6.45
-        lead = [r["definition"], citation(r), r["plain"], r["event"]] if r.get("definition") else []
-        body = "\n".join(lead + [r[k] for k in ["text", "question", "answer"] if r.get(k)])
-        box(body, left, 1.55, 12.65 - left, 4.95, 21)
-        if r.get("source"):
-            box(r["source"], .6, 6.73, 12, .64, 12)
-    deck.save(output)
+    from slides import as_slides as make_slides
+    make_slides(draft, output)
 
 
 def compose(source, output):

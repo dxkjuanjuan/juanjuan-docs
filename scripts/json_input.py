@@ -11,5 +11,9 @@ def _unique(items):
     return data
 
 
+def parse_json(text):
+    return json.loads(text, object_pairs_hook=_unique)
+
+
 def read_json(path):
-    return json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=_unique)
+    return parse_json(path.read_text(encoding="utf-8-sig"))

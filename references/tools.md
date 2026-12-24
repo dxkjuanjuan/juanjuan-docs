@@ -14,6 +14,8 @@ python -B scripts/inspect_doc.py guide.pdf --extract guide.txt
 
 ### 讲义逐节核对
 
+有本地录像的 HTML 讲义按[原帧与笔记核对](video.md)准备材料、绑定成品并启用 course 模式。Word 的公式提取保留常见上下标和分数。遇到公式用原始版面复查，不能通过文本提取验收排版。网页、Word、演示稿和 Markdown 底稿保留已提供的 HTTP(S) 定位链接。普通报告用 kind=report，可同时含教学和非教学栏目。
+
 仅 HTML 讲义启用 --lesson。按 main 直属的 section 或 article.concept 逐节查侧栏链接、定义、出处、白话、事件、推理、问题和答案。metrics.incomplete_lessons 按节给缺项。自定义网页参考 [结构模板](../assets/lesson.html) 和 compose.py 的输出标记，或先为自定义结构写等价检查并用漏项反例测试。无识别结果要查结构适配，不可直接判内容缺失。没有标签也可能有相应内容，标签齐全仍可能言之无物。普通报告继续用不带该开关的命令。
 
 ### 逐项核对核心知识
@@ -47,9 +49,38 @@ node --test tests/teaching.test.cjs
 
 讲义要求独立解决问题时，接着用 [transfer.py](transfer.md) 记录闭卷试答及审核，不能以版面检查通过替代。
 
+### 交互检查
+
+只运行自己编写或已经审查并信任的页面。工具会执行内联脚本。它使用新建的浏览器上下文、禁止外部资源并检查页面异常。不要把它当成安全沙箱处理未知网页。安装 Node.js、Playwright 和 Chromium，或在命令末尾传入可信浏览器的路径。
+
+```text
+node scripts/runtime.cjs example.html assets/runtime.json
+```
+
+参照 [交互计划](../assets/runtime.json)。每个窗口独立，窗口内按 states 顺序操作。默认宽度为 320、390、768、1024、1440，可用 widths 限定某些步骤。每个状态命名并列出 steps 和 expect。动作可选 click、press、fill、scroll、wait，键入或按键另传 value。页面进入最终状态后，用 contains 查可见文字，attributes 查实际属性，SVG 矩形声明无单位的 x、y、width、height 时也核对其本地几何边界，changed 可查 text、value、class、expanded 的改变。用 inView 查中心点遮挡，focus 查焦点，oneLine 查不可折断标签，pan 只用于需要横向拖动的局部，hidden 列出应当不可见的选择器。
+
+原理演示必须既有读数又有目标图元的预期。例子中水箱初始液柱高 60，把水量减半后检查显示数字与 SVG 液柱的真实高度。登记初态、变更、反例和复位。另核对色彩、图像清晰度、手势、键盘、打印和推理的正确性。
+
+```json
+{"name":"水量减半","steps":[{"click":"#half"}],"expect":[
+  {"selector":"#amount","contains":"30 升","changed":"text"},
+  {"selector":"#water","attributes":{"height":"30","y":"30"}}
+]}
+```
+
+### 修订比对
+
+```text
+python -B scripts/revision.py original.docx edited.docx --protect "仅适用于室温"
+```
+
+支持正文 TXT、MD、HTML、DOCX 和 PPTX。反复给 --protect 可指定必须原样保留的短语。每个 changes 记录标明改动前后的文本块，flags 提醒引用、数字与常见单位、括号表头中的单位、阈值、否定和状态、链接或代码片段发生变动。标记后退出 2，需要人回原文逐项核定，不能自动回填。style 只提示可能需要具体事实的句子，不计算 AI 概率。结果为空也不能证明语义、单位、引文归属或语气不变。图中文字、复杂公式、注释、链接目标、动态状态及讲稿另查。
+
 ## 制作新稿
 
-将 [示例](../assets/example.json) 复制到任务目录并换成核实过的内容。每节 title、text 必填，可选 definition、source，question 与 answer 成对，image 为与底稿同目录或子目录的 PNG、JPEG，需 caption 和 source。文字按纯文本，插图重编码，图上可见隐私仍要另查。
+将 [示例](../assets/example.json) 复制到任务目录并换成核实过的内容。每节 title、text 必填，可选 definition、source，question 与 answer 成对，image 为与底稿同目录或子目录的 PNG、JPEG，需 caption 和 source。图片前用 lead_in 提出明确观察目标，focus 可补图注中的位置，text 在图后解读。原帧需保留原始字节时走[视频讲义](video.md)流程。普通底稿的插图会重编码，图上可见隐私仍要另查。
+
+原生表格用 table 提供 headers 和 rows，例如 `{"headers":["批号","合格件数"],"rows":[["甲","9"],["乙","18"]]}`。每格为非空单行文字，缺测要明示。表格需要 lead_in、caption、source。与图片分开放置，正文解释读数与推断。宽表在投影中先按问题拆开。steps 是成对的观察和解释。每节可写 point 概括该节的判断。全稿为报告且只有部分章节承担讲解时，设 kind 为 report，教学部分仍要完整登记。
 
 讲义每节填 definition 与 source、plain 白话解释、event 具体情境、text 讲解、steps 推理、question 变式和 answer 带理由的答案。steps 为按顺序排列的二元数组，每一对写观测与推断，如 `[["回包到达网关","去程已有证据，接着核对返回方向的目的地址"]]`。有图时另填 focus，说明读者按什么顺序查看哪处细节。Word、Markdown 和演示稿也会保留这些文字。
 
@@ -62,7 +93,7 @@ python -B scripts/print_pdf.py handout.html reading.pdf
 python -B scripts/print_pdf.py handout.html notes.pdf --notes
 ~~~
 
-Word 用 python-docx，PPTX 用 python-pptx，图片用 Pillow。默认底稿为 A4、宋体 12 磅、1.5 倍行距，非通用校规。PPTX 按每节一页生成初稿，长内容先拆节，独立核渲染和演讲稿。Word 需要指定模板时直接对副本逐栏填写，保留原生段落、公式、控件、分节和页码。不可用新稿生成器替换模板。复杂内容由执行者按专业规则进一步制作，通用底稿不自带视频提取、动画或自动目录。完整交互讲义须另加适用的交互并实测。
+Word 用 python-docx，PPTX 用 python-pptx，图片用 Pillow。默认底稿为 A4、宋体 12 磅、1.5 倍行距，非通用校规。PPTX 生成 16:9 可编辑初稿。默认 slide_mode 为 reading，按内容估算分页，短变式可作新一页标题。talk 每节另写一句 point，保留定义和出处，在末页备注中保留推理和解答。制作后按[演示稿验收](slides.md)复看。Word 需要指定模板时直接对副本逐栏填写，保留原生段落、公式、控件、分节和页码。不可用新稿生成器替换模板。复杂内容由执行者按专业规则进一步制作，通用底稿不自带视频提取、动画或自动目录。完整交互讲义须另加适用的交互并实测。
 
 静态 HTML 打印另需 Node.js 和可解析的 playwright 包、Chromium。可用 --browser 指向可信浏览器。禁脚本、断网打印。交互 HTML 用独立浏览器按打印逻辑核验。不得将被拒绝的页面删去脚本后冒充已验。图片、媒体及文件块需要相应使用权。统计与绘图见 [数据](data.md)。
 

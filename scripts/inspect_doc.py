@@ -20,6 +20,66 @@ def fingerprint(path):
     return h.hexdigest()
 
 
+MATH = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
+WORD = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+FORMULA_REVIEW = "〔公式需核对原件〕"
+
+
+def math_text(node):
+    """Linearize a small explicit OMML subset. Never join 2 and exponent 12 into 212."""
+    if node is None:
+        return FORMULA_REVIEW
+    name = etree.QName(node).localname
+    if name == "t":
+        return node.text or ""
+    if name.endswith("Pr") or name in {"ctrlPr", "argPr"}:
+        return ""
+    if name in {"oMath","e","r","sup","sub","num","den"}:
+        return "".join(math_text(c) for c in node if isinstance(c.tag, str))
+    def part(tag):
+        return math_text(node.find(MATH + tag))
+    if name in {"sSup","sSub","sSubSup"}:
+        value = part("e")
+        if node.find(MATH + "sub") is not None:
+            value += "_(" + part("sub") + ")"
+        if node.find(MATH + "sup") is not None:
+            value += "^(" + part("sup") + ")"
+        return value
+    if name == "f":
+        return "(" + part("num") + ")/(" + part("den") + ")"
+    if name == "d":
+        def char(kind, default):
+            field = node.find(f"{MATH}dPr/{MATH}{kind}Chr")
+            return field.get(MATH + "val", default) if field is not None else default
+        items = [math_text(e) for e in node.findall(MATH + "e")]
+        return char("beg", "(") + char("sep", "|").join(items) + char("end", ")")
+    return FORMULA_REVIEW
+
+
+def word_paragraph(paragraph):
+    """Keep paragraph boundaries, line breaks and formula order, even in tables."""
+    def read(node):
+        if node.tag == WORD + "t":
+            return node.text or ""
+        if node.tag in {WORD + "br", WORD + "cr"}:
+            return "\n"
+        if node.tag == WORD + "tab" and not node.attrib:
+            return "\t"
+        if node.tag == WORD + "r":
+            run = "".join(read(c) for c in node if c.tag != WORD + "rPr")
+            vert = node.find(WORD + "rPr/" + WORD + "vertAlign")
+            align = vert.get(WORD + "val") if vert is not None else None
+            if run and align in {"superscript", "subscript"}:
+                return ("^(" if align == "superscript" else "_(") + run + ")"
+            return run
+        if node.tag == MATH + "oMath":
+            return math_text(node)
+        if node.tag in {WORD + "p", WORD + "del", WORD + "moveFrom", WORD + "pPr"}:
+            return ""
+        return "".join(read(c) for c in node)
+    return "".join(read(c) for c in paragraph).strip()
+
+
 def toc_results(paragraphs, ns):
     """Read only the displayed result of a TOC, including nested PAGEREF fields."""
     w = "{" + ns["w"] + "}"
@@ -48,6 +108,34 @@ def toc_results(paragraphs, ns):
         if fragments:
             lines.append("".join(fragments).strip())
     return lines
+
+
+def field_codes(root):
+    """Reassemble runs inside each Word field, without joining adjacent fields."""
+    stack = []
+    for node in root.iter():
+        if node.tag == WORD + "fldSimple":
+            yield node.get(WORD + "instr", "")
+        elif node.tag == WORD + "fldChar":
+            action = node.get(WORD + "fldCharType")
+            if action == "begin":
+                stack.append([])
+            elif action == "end" and stack:
+                yield "".join(stack.pop())
+        elif node.tag == WORD + "instrText":
+            if stack:
+                stack[-1].append(node.text or "")
+            else:
+                yield node.text or ""
+    for incomplete in stack:
+        yield "".join(incomplete)
+
+
+def field_warnings(root, pending):
+    if "field_links" not in pending and any(
+            re.search(r"\b(DDEAUTO|DDE|INCLUDETEXT|INCLUDEPICTURE|LINK)\b", field, re.I)
+            for field in field_codes(root)):
+        pending.append("field_links")
 
 
 def office(path, metrics, issues, pending, toc):
@@ -83,9 +171,11 @@ def office(path, metrics, issues, pending, toc):
         root = etree.fromstring(z.read("word/document.xml"), parser)
         def find(query):
             return root.xpath(query, namespaces=ns)
-        def text(p):
-            return "".join("\t" if etree.QName(x).localname == "tab" else x.text or ""
-                           for x in p.xpath(".//w:t|.//w:tab[not(@*)]", namespaces=ns)).strip()
+        text = word_paragraph
+        metrics["equations"] = sum(1 for _ in root.iter(MATH+"oMath"))
+        metrics["raised_lowered_runs"] = len(find("//w:rPr/w:vertAlign[@w:val='superscript' or @w:val='subscript']"))
+        if metrics["equations"] or metrics["raised_lowered_runs"]:
+            pending.append("formula_fidelity")
         paras = find("//w:body//w:p")
         lines = [text(p) for p in paras]
         if not any(lines):
@@ -106,10 +196,8 @@ def office(path, metrics, issues, pending, toc):
         outlines = [text(p) for p in paras if p.xpath("./w:pPr/w:outlineLvl", namespaces=ns)
                     or any(x in headings for x in p.xpath("./w:pPr/w:pStyle/@w:val", namespaces=ns))]
         metrics["outline_paragraphs"] = len(outlines)
-        fields = " ".join(find("//w:instrText/text()|//w:fldSimple/@w:instr"))
-        if re.search(r"\b(?:DDEAUTO|INCLUDETEXT|INCLUDEPICTURE|LINK)\b", fields, re.I):
-            pending.append("field_links")
-        metrics["toc_field"] = bool(re.search(r"\bTOC\b", fields))
+        field_warnings(root, pending)
+        metrics["toc_field"] = any(re.search(r"\bTOC\b", field, re.I) for field in field_codes(root))
         start = next((i for i, line in enumerate(lines) if re.fullmatch(r"目\s*录|contents", line, re.I)), None)
         entries = []
         candidates = lines
@@ -141,14 +229,16 @@ def office(path, metrics, issues, pending, toc):
         for n in names:
             if re.fullmatch(r"word/(header\d+|footer\d+|footnotes|endnotes)\.xml", n):
                 aux = etree.fromstring(z.read(n), parser)
+                field_warnings(aux, pending)
                 parts.extend(f"{n} {text(p)}" for p in aux.xpath("//w:p", namespaces=ns) if text(p))
     return parts
 
 
 def lesson_audit(doc, metrics, issues, pending):
-    from concepts import LOCATOR, FORMS
+    from concepts import LOCATOR, FORMS, weak_reference
     links = set(doc.xpath("//aside//nav//a/@href"))
-    units = doc.xpath("//main/section | //main/article[contains(concat(' ', normalize-space(@class), ' '),' concept ')]")
+    units = doc.xpath("//main/section | //main/article[@data-course or "
+                      "contains(concat(' ', normalize-space(@class), ' '),' concept ')]")
     missing = {}
     if not units:
         issues.append("no_lesson_units")
@@ -168,12 +258,12 @@ def lesson_audit(doc, metrics, issues, pending):
             definition, ref, plain, event = (p.text_content().strip() for p in parts)
             if (not block.get("data-core").strip() or block.get("data-core") not in definition
                     or not any(form in ref for form in FORMS) or not re.search(LOCATOR, ref, re.I)
-                    or not plain or not event or len({definition,plain,event}) != 3):
+                    or weak_reference(ref) or not plain or not event or len({definition,plain,event}) != 3):
                 absent.append("core_fields")
         for label, selector in {
-            "definition": ".//blockquote | .//*[@class='definition']",
-            "source": ".//small | .//*[@class='source']",
-            "plain": ".//*[@class='plain']", "event": ".//*[@class='event']",
+            "definition": ".//blockquote | .//*[@class='definition' or @data-part='definition']",
+            "source": ".//small | .//*[@class='source' or @data-part='source']",
+            "plain": ".//*[@class='plain' or @data-part='plain']", "event": ".//*[@class='event' or @data-part='event']",
             "steps": ".//ol[@class='reasoning']/li",
             "question": ".//details/summary | .//*[@class='quiz']",
             "answer": ".//details/p | .//*[@class='quiz']//button",

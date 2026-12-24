@@ -1,0 +1,86 @@
+{
+  "states": [
+    {
+      "name": "屏幕初读",
+      "steps": [],
+      "expect": [
+        {
+          "selector": "main h2",
+          "contains": "收银机"
+        },
+        {
+          "selector": "table",
+          "contains": "10.1.0.0/16"
+        }
+      ],
+      "hidden": [
+        "main details p"
+      ]
+    },
+    {
+      "name": "手机目录",
+      "widths": [
+        320,
+        390,
+        768
+      ],
+      "steps": [
+        {
+          "click": "aside summary"
+        }
+      ],
+      "expect": [
+        {
+          "selector": "nav a",
+          "contains": "查库存"
+        }
+      ]
+    },
+    {
+      "name": "回到正文",
+      "steps": [
+        {
+          "click": "nav a"
+        }
+      ],
+      "expect": [
+        {
+          "selector": "main h2",
+          "inView": true
+        }
+      ]
+    },
+    {
+      "name": "查看变式解答",
+      "steps": [
+        {
+          "click": "main details summary"
+        }
+      ],
+      "expect": [
+        {
+          "selector": "main details p",
+          "contains": "选甲"
+        }
+      ]
+    },
+    {
+      "name": "收起解答",
+      "steps": [
+        {
+          "press": "main details summary",
+          "value": "Enter"
+        }
+      ],
+      "expect": [
+        {
+          "selector": "main summary",
+          "focus": true
+        }
+      ],
+      "hidden": [
+        "main details p"
+      ]
+    }
+  ]
+}

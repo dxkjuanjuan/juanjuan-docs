@@ -12,16 +12,27 @@
 
 ## 工具
 
-Python 3.10+。可在隔离环境中按需安装 [依赖](requirements.txt)。静态 PDF 导出另需 Node.js、playwright 和 Chromium。命令在本目录执行。
+Python 3.10+。可在隔离环境中按需安装 [依赖](requirements.txt)。静态 PDF 导出、讲义检查和交互测试另需 Node.js、Playwright 和 Chromium。视频来源核对需要本机的 FFmpeg 和 FFprobe。命令在本目录执行。
 
 ~~~text
 python -m pip install -r requirements.txt
 python -B scripts/compose.py assets/example.json example.html
 python -B scripts/inspect_doc.py example.html --lesson
+node scripts/teaching.cjs example.html assets/reading.json
+node scripts/runtime.cjs example.html assets/runtime.json
 python -B -m unittest discover -s tests -v
 ~~~
 
 详见[本地工具](references/tools.md)、[统计分析](references/data.md)、[修改与验收](references/review.md)。请核对跳过的测试及实际客户端能力，勿将通用底稿当作模板成品。输入、输出和证据留在私有任务目录，不要提交到仓库。
+
+## 版本 1.6.0
+
+先确定读者要做出的判断，再决定讲法、图和交付格式。用[写作与验收目标](references/editorial.md)选样段，按[读图方法](references/figures.md)把问题、原图和解释放在一起。专业报告、学习讲义和[答辩演示](references/slides.md)保留各自的阅读顺序。
+
+- [录像讲义](references/video.md)可以复核本地视频帧、时间、原材料段落与成品的对应。AI 总结只提供线索。可以在正文里讲清纠正后的内容，把原句和核对过程留在任务目录。
+- 示例支持原生表格、定义出处链接、图前提问和图后解读。可生成 Word、网页、Markdown、独立阅读或带备注的讲述型 PPTX 底稿。
+- [改稿比对和交互检查](references/tools.md)可发现部分数字、单位、状态、内联代码、引用或界面变化。交互检查执行脚本，仅用于自行创作或已经审查并信任的离线页面。
+- 测试通过仍需回到材料和成品。实际授课、读者迁移能力和设备实验须另行验证。视频、私人笔记及真实报告不随包分发。
 
 ## 版本 1.5.0
 
