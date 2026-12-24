@@ -1,0 +1,14 @@
+{
+  "id": "timing",
+  "kind": "threshold",
+  "title": "各次用时与平均值",
+  "question": "先估算平均用时，再分别对照严格与含等号的条件。",
+  "source": "计时练习，{{csv}} 中的 name 与 value 列。",
+  "mode": "教学示例",
+  "limit": "各次用时等权，每条记录只计一次。此处只比较平均用时。",
+  "unit": "分钟",
+  "min": 0,
+  "max": 20,
+  "threshold": 12,
+  "rule": "lt"
+}

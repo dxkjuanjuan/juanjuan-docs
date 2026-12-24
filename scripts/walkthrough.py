@@ -16,12 +16,15 @@ from json_input import read_json
 
 REQUIRED = {
     "operate": {"start", "act", "read", "judge", "limit", "check"},
+    "comparison": {"start", "baseline", "act", "read", "judge", "limit", "check"},
     "report": {"condition", "observe", "infer", "limit", "check"},
     "derive": {"need", "given", "work", "result", "check"},
 }
 # Dependencies permit several valid explanations and more than one action.
 BEFORE = {
     "operate": [("start", "act"), ("act", "read"), ("read", "judge"), ("judge", "check")],
+    "comparison": [("start", "baseline"), ("baseline", "act"), ("act", "read"),
+                   ("read", "judge"), ("judge", "check")],
     "report": [("condition", "observe"), ("observe", "infer")],
     "derive": [("given", "work"), ("need", "work"), ("work", "result"), ("result", "check")],
 }
@@ -62,17 +65,22 @@ def validate(plan):
                 or not isinstance(kind, str) or kind not in REQUIRED
                 or ("before" in t and not present(t["before"])) or not isinstance(t.get("steps"), list)):
             raise ValueError("task requires kind, heading, steps and an optional stop phrase")
-        roles, seen = [], set()
+        roles, seen = [], {}
         for pair in t["steps"]:
             if (not isinstance(pair, list) or len(pair) != 2 or not all(present(x) for x in pair)
                     or pair[0] not in REQUIRED[kind]):
                 raise ValueError("expected [role, nonempty quotation] for "+kind)
             role, quote = pair
             compact = "".join(quote.split())
-            if compact in seen:
+            # Identical observations are legitimate on either side of a change.
+            # check() consumes both occurrences at distinct positions.
+            unchanged = kind == "comparison" and role == "read" and seen.get(compact) == "baseline"
+            if compact in seen and not unchanged:
                 raise ValueError("each step needs distinct evidence")
             roles.append(role)
-            seen.add(compact)
+            seen[compact] = role
+        if kind == "comparison" and len(roles) != len(REQUIRED[kind]):
+            raise ValueError("use a separate comparison for each change and baseline")
         if set(roles) != REQUIRED[kind] or any(
                 roles.index(a) >= roles.index(b) for a,b in BEFORE[kind]):
             raise ValueError("missing or reversed dependency in "+t["id"])
@@ -200,8 +208,13 @@ def check(blocks, task):
     cursor = 0
     for i, (role, quote) in enumerate(task["steps"]):
         needle = norm(quote)
-        first = r"(?<!\d)(?<!\d[.,-])" if needle[0].isdigit() else ""
-        last = r"(?!\d|[.,]\d|-[A-Za-z0-9])" if needle[-1].isdigit() else ""
+        # Do not pass off an exponent, its sign or the mantissa as a reading.
+        first = ""
+        if needle[0].isdigit():
+            first = r"(?<!\d)(?<!\d[.,])(?<![-−－负])(?<![-−－负] )(?<!\d[eE])(?<!\d[eE][+＋])"
+        elif re.match(r"[+＋−－-]\d", needle):
+            first = r"(?<!\d[eE])(?<!\d)"
+        last = r"(?!\d|[.,]\d|-[A-Za-z0-9]|[eE][+＋−－-]?\d)" if needle[-1].isdigit() else ""
         pattern = re.compile(first+re.escape(needle)+last)
         hit = pattern.search(body, cursor)
         if hit is None:

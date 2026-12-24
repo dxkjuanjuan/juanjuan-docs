@@ -34,6 +34,90 @@ class TaskWalk(unittest.TestCase):
             {"id": "receipt", "kind": "operate", "heading": "追查一笔短收",
              "before": "请独立试一次", "steps": [x[:] for x in STEPS]}]}
 
+    def test_signed_readings_do_not_supply_a_positive_number(self):
+        from walkthrough import check
+        task = {"heading": "温度", "kind": "operate", "steps": [["read", "10 ℃"]]}
+        for sign in ("-", "−", "－", "- ", "−\u00a0", "－\u3000", "负", "负 "):
+            with self.subTest(sign=sign):
+                blocks = [(1, "温度"), (0, "甲班为 "+sign+"10 ℃")]
+                self.assertIsNotNone(check(blocks, task)[1])
+                self.assertEqual(check(blocks+[(0, "乙班为 10 ℃")], task), (1, None))
+        self.assertEqual(check([(1, "温度"), (0, "测到 +10 ℃")], task), (1, None))
+
+    def test_scientific_notation_cannot_supply_an_isolated_reading(self):
+        from walkthrough import check
+        for quote, number in (("-10 ℃", "1e-10 ℃"), ("-10 ℃", "1.2E-10 ℃"),
+                              ("10 ℃", "1.2E+10 ℃"), ("10 ℃", "1e10 ℃"),
+                              ("1.2", "1.2e-10 ℃"), ("+10 ℃", "1e+10 ℃")):
+            task = {"heading": "读数", "kind": "operate", "steps": [["baseline", quote]]}
+            with self.subTest(number=number, quote=quote):
+                blocks = [(1, "读数"), (0, "原表为 "+number)]
+                self.assertIsNotNone(check(blocks, task)[1])
+                self.assertEqual(check(blocks + [(0, "另一行是 "+quote)], task), (1, None))
+
+    def test_an_unchanged_reading_requires_two_distinct_observations(self):
+        from walkthrough import validate, check
+        reading = "平均值 11.5 分钟，符合"
+        steps = [["start", "先看小于 12 分钟的条件"], ["baseline", reading],
+                 ["act", "放宽为不高于 12 分钟"], ["read", reading],
+                 ["judge", "仍有半分钟余量"], ["limit", "这里只比较均值"],
+                 ["check", "把总时间 23 分钟与 24 分钟比较"]]
+        task = {"id": "t", "kind": "comparison", "heading": "用时", "steps": steps}
+        validate({"inventory":["t"], "tasks":[task]})
+        blocks = [(1, "用时")]+[(0, quote) for role, quote in steps]
+        self.assertEqual(check(blocks, task), (7, None))
+        for i in (2, 4):
+            self.assertIsNotNone(check(blocks[:i]+blocks[i+1:], task)[1])
+        steps[-1][1] = reading
+        with self.assertRaises(ValueError):
+            validate({"inventory":["t"], "tasks":[task]})
+
+    def test_comparison_needs_both_readings_and_a_change(self):
+        from walkthrough import validate
+        steps = [["start","先把仪表放平"], ["baseline","记录空载 0 克"],
+                 ["act","放上待测件"], ["read","这时指针在 40 克"],
+                 ["judge","增加了 40 克"], ["limit","空载不稳就不要读数"],
+                 ["check","移走待测件，复核是否回零"]]
+        self.rules["tasks"][0].update(kind="comparison", steps=steps)
+        self.rules["tasks"][0].pop("before")
+        validate(self.rules)
+        doc = Document()
+        doc.add_heading("追查一笔短收", 1)
+        for _, sentence in steps:
+            doc.add_paragraph(sentence)
+        doc.save(self.doc)
+        self.assertEqual(self.inspect()["status"], "reader_required")
+        changed = doc.paragraphs[2]
+        changed.text = "放上待测件"
+        doc.paragraphs[3].text = "记录空载 0 克"
+        doc.save(self.doc)
+        self.assertEqual(self.inspect()["issues"][0]["code"], "order")
+        for wrong in (steps[1:], steps[:1]+steps[2:], steps[:1]+steps[2:3]+steps[1:2]+steps[3:],
+                      steps[:3]+steps[4:], steps[:-1], steps+[["act","未记录的第二次改变"]]):
+            self.rules["tasks"][0]["steps"] = wrong
+            with self.assertRaises(ValueError):
+                validate(self.rules)
+
+    @unittest.skipUnless(os.getenv("TEACHING_BROWSER"), "needs Node/Playwright and TEACHING_BROWSER")
+    def test_adjacent_reading_in_figure_is_body_but_caption_and_hidden_text_are_not(self):
+        self.doc = self.doc.with_suffix(".html")
+        rows = "".join(f"<p>{q}</p>" for _, q in STEPS)
+        needle = "<p>"+STEPS[2][1]+"</p>"
+        figure = '<figure class="jj-frame" data-focus="reading">{}</figure>'
+        original = '<p data-readout>'+STEPS[2][1]+'</p>'
+        versions = [original,original.replace("data-readout","data-readout hidden"),
+                    '<figcaption>'+original+'</figcaption>',needle,
+                    '<p data-readout style="opacity:0">'+STEPS[2][1]+'</p>']
+        self.doc.write_text('<meta charset="utf-8">' + "".join(
+            f"<article><h1>第{i}节</h1>"+rows.replace(needle,figure.format(version))+"</article>"
+            for i, version in enumerate(versions)), encoding="utf8")
+        self.rules={"inventory":[str(i) for i in range(len(versions))],
+                    "tasks":[dict(id=str(i),kind="operate",heading=f"第{i}节",steps=STEPS)
+                             for i in range(len(versions))]}
+        result=self.inspect()
+        self.assertEqual({(i["id"],i["width"]) for i in result["issues"]},
+                         {(str(i),w) for i in range(1,5) for w in (360,768,1024,1440)})
+
     def write(self, omit=-1, switch=False):
         d = Document()
         d.add_heading("追查一笔短收", 1)

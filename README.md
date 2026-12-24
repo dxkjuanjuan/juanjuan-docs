@@ -25,6 +25,32 @@ python -B -m unittest discover -s tests -v
 
 详见[本地工具](references/tools.md)、[统计分析](references/data.md)、[修改与验收](references/review.md)。请核对跳过的测试及实际客户端能力，勿将通用底稿当作模板成品。输入、输出和证据留在私有任务目录，不要提交到仓库。
 
+## 版本 1.8.0
+
+这次要解决的场景是“知道看哪张图，依然不知道读哪一行、为什么这样判断”。有三种用法，均可和原有的讲义、报告与演示流程组合。
+
+- [器件与数据图](references/instruments.md)从一份 JSON 或指定格式的 CSV 生成独立 HTML、静态 SVG、各步读数与可嵌入片段。可选 Word 输出，首态为图，其余状态保留在原生表格中。比较比例先写分母和重复口径。区分严格门槛与含等号的边界。实体图采用 [Anatomy 的部分几何函数](references/provenance.md)，同时保留[原许可](scripts/figure/vendor/LICENSE)。
+- [截图局部与回忆练习](references/practice.md)支持从原图定位到一行，读完解释后可回看整张。图内外全部像素与元数据都可能随文件分发，必须先检查权限和隐私。复习时按主题换条件，错误与把握程度由读者判断，无外部成绩服务。
+- [前后对照](references/walkthrough.md)新增 comparison 检查。先登记原始观察、改变条件、再读、判断和复查。结果没变时，两处读数仍要分别出现。程序只核对已登记的要点，语义、来源与实验仍需另行验证。
+
+在技能目录执行。换自己的数据时先读[字段与边界](references/instruments.md)，每次另选输出目录。前三条用 Node.js 20.10+ 和 Python 3.10+。最后的 Word 命令还需 Python 依赖、Node 可解析的 playwright 和 Chromium。
+
+~~~text
+python -B scripts/figures.py assets/figures/scale.json out/meter
+python -B scripts/figures.py assets/figures/bundle.json out/links
+python -B scripts/figures.py assets/figures/threshold-csv.json out/time --data assets/figures/timing.csv
+python -B scripts/figures.py assets/figures/ratio.json out/batches --word
+~~~
+
+打开每个子目录下的 figure.html 看对照。Word 输出在 out/batches/figure.docx。若要嵌入报告，可用 --template 指向含独占正文段落 {{figure}} 的工作副本。先比对修订和分节，再用正式阅读器检查页码、题注和换行。
+
+使用本地可信浏览器时可设置 TEACHING_BROWSER 为可执行文件的完整路径。回归用例另需 FFmpeg、FFprobe、Playwright 和对应浏览器。请核对跳过项。
+
+~~~text
+node --test tests/figure.test.mjs tests/rehearse.test.cjs
+node --test tests/teaching.test.cjs tests/figure.browser.mjs tests/rehearse.browser.mjs tests/focus.browser.mjs
+~~~
+
 ## 版本 1.7.0
 
 读者看完知道要查什么，却找不到入口或不会读结果时，先核对[正文中的关键步骤](references/walkthrough.md)。给每项读者任务登记出发条件、动作、可辨认的字段、判断、限制和复验。计算和实验报告沿各自的顺序检查。知识点沿用完整定义、具体出处、通俗解释和事件。

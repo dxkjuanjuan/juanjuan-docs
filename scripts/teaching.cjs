@@ -36,6 +36,7 @@ function validateCourse(u) {
 function validate(plan) {
   if (!Array.isArray(plan?.units) || !plan.units.length) throw Error('units required')
   const ids = new Set()
+  const focusKeys = new Set()
   const inventory = new Set()
   for (const u of plan.units) {
     if (!text(u?.target) || ids.has(u.target) || !text(u.question) ||
@@ -72,6 +73,14 @@ function validate(plan) {
     }
     if(plan.mode==='course') validateCourse(u)
     for (const f of u.figures) {
+      if (f?.focus !== undefined) {
+        const {key,box,sha256,alt,source} = f.focus || {}
+        if (!text(alt) || !text(source) || !text(key) || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$/.test(key) || focusKeys.has(key) ||
+            !text(sha256) || !/^[a-f0-9]{64}$/i.test(sha256) || !Array.isArray(box) || box.length!==4 ||
+            !box.every(v=>Number.isInteger(v) && v>=0 && v<=16384) || !box[2] || !box[3] ||
+            f.pair || f.frameIds?.length) throw Error('focus needs a unique key, source, alt, box and sha256 for one still')
+        focusKeys.add(key)
+      }
       if (f?.pair !== undefined && typeof f.pair !== 'boolean') throw Error('pair must be boolean')
       if (![f?.caption,f?.before,f?.after].every(text) || !(Number.isFinite(f.minWidth) && f.minWidth > 0)) {
         throw Error('Each figure needs caption, before, after and positive minWidth in CSS pixels')
@@ -90,7 +99,26 @@ function validate(plan) {
 }
 
 // This function runs in an isolated browser. Only visible teaching text counts.
-function measure({units,mode}) {
+// Only the image behind an explicitly registered reading window may be larger than the window.
+async function verifiedFocus(page, units) {
+  const verified=[]
+  for (const f of units.flatMap(u=>u.figures)) {
+    if (!f.focus) continue
+    const {key,sha256}=f.focus
+    const src=await page.evaluate(id=>{
+      const frames=document.querySelectorAll('figure.jj-frame[data-focus="'+id+'"]')
+      if (frames.length!==1) return ''
+      const img=frames[0].querySelector(':scope > .jj-window > img')
+      if (!img || img.hasAttribute('srcset') || img.currentSrc!==img.src) return ''
+      return img.getAttribute('src')
+    },key)
+    const data=src?.match(/^data:image\/(?:png|jpeg);base64,([A-Za-z0-9+/]+=*)$/)
+    if (data && hash(Buffer.from(data[1],'base64'))===sha256.toLowerCase()) verified.push(key)
+  }
+  return verified
+}
+
+function measure({units,mode,verifiedKeys}) {
   const issues = [], images = [], width = innerWidth
   const clean = t => t.replace(/\s+/g, '')
   const visible = el => el.getClientRects().length && el.getBoundingClientRect().width > 0 &&
@@ -126,8 +154,30 @@ function measure({units,mode}) {
     cache.set(el,result)
     return result
   }
+  const focusKeys=new Set(verifiedKeys)
+  const isNote=el=>mode!=='course' &&
+    el.matches('figure.jj-frame[data-focus] > p:is([data-look],[data-readout])') &&
+    !el.parentElement.parentElement?.closest('figure') && focusKeys.has(el.parentElement.dataset.focus)
   const paragraphs = root => [...root.querySelectorAll('p,pre,li,blockquote,td,summary,h2,h3')]
-    .filter(x=>visible(x) && !x.closest('figure,nav,aside') && !x.querySelector('p,li'))
+    .filter(x=>visible(x) && !x.closest('nav,aside,[hidden],[data-answer],dialog') &&
+      (!x.closest('figure') || isNote(x)) && !x.querySelector('p,li'))
+  function clippedText(el) {
+    if (el.scrollWidth>el.clientWidth+2 || el.scrollHeight>el.clientHeight+2) return true
+    const range=document.createRange()
+    range.selectNodeContents(el)
+    const rects=[...range.getClientRects()]
+    for(let a=el; a; a=a.parentElement) {
+      const style=getComputedStyle(a)
+      if(style.clipPath!=='none' || style.maskImage!=='none' || style.clip!=='auto') return true
+      const x=['clip','hidden'].includes(style.overflowX)
+      const y=['clip','hidden'].includes(style.overflowY)
+      if(!x && !y) continue
+      const b=a.getBoundingClientRect()
+      if(rects.some(r=>(x && (r.left<b.left-2 || r.right>b.right+2)) ||
+                       (y && (r.top<b.top-2 || r.bottom>b.bottom+2)))) return true
+    }
+    return false
+  }
   const issue = (target,code,detail) => issues.push({width,target,code,detail})
   const blocks = [...document.querySelectorAll('[data-core]')]
   const seen = new Set()
@@ -136,6 +186,45 @@ function measure({units,mode}) {
     issue('page','course_plan_required','course')
   if (mode==='course' && (courses.length!==units.length || courses.some((node,i)=>node.id!==units[i].target)))
     issue('page','course_inventory','data-course')
+
+  function focusWindow(fig, f, target) {
+    const {key,box,sha256}=f.focus
+    const windowEl=fig.querySelector(':scope > .jj-window')
+    const img=windowEl?.querySelector(':scope > img')
+    const exact=['p[data-look]','div.jj-window','figcaption','p[data-readout]']
+    if (fig.children.length!==exact.length || !exact.every((selector,i)=>fig.children[i].matches(selector)) ||
+        fig.querySelectorAll('[data-look],[data-readout]').length!==2 ||
+        fig.querySelectorAll(':scope > figcaption > strong, :scope > figcaption > span').length!==2)
+      issue(target,'focus_structure',f.caption)
+    if (fig.dataset.focus!==key || !verifiedKeys.includes(key) || fig.dataset.digest!==sha256.toLowerCase() ||
+        fig.querySelectorAll('img,svg').length!==1 || !img || !visible(img)) {
+      issue(target,'focus_source',f.caption)
+      return null
+    }
+    const title=fig.querySelector(':scope > figcaption > strong')
+    const source=fig.querySelector(':scope > figcaption > span')
+    if (!title || !source || !visible(title) || !visible(source) || clippedText(title) || clippedText(source) ||
+        spoken(title)!==clean(f.caption) || spoken(source)!==clean(f.focus.source) ||
+        img.alt!==f.focus.alt) issue(target,'focus_note',f.caption)
+    const [x,y,w,h]=box
+    const frame=windowEl.getBoundingClientRect(), image=img.getBoundingClientRect()
+    const style=getComputedStyle(windowEl), imageStyle=getComputedStyle(img)
+    // A fixed object-position moves the painted bitmap without changing its DOM box.
+    // Percentage positions remain aligned when the natural aspect ratio is preserved.
+    const aligned=imageStyle.objectPosition.split(' ').every(value=>
+      value==='0px' || (value.endsWith('%') && parseFloat(value)>=0 && parseFloat(value)<=100))
+    const scale=frame.width/w
+    const deltas=[frame.height-h*scale, image.width-img.naturalWidth*scale,
+      image.height-img.naturalHeight*scale, image.left-frame.left+x*scale, image.top-frame.top+y*scale]
+    if (fig.dataset.window!==box.join(',') || x+w>img.naturalWidth || y+h>img.naturalHeight ||
+        style.overflowX!=='hidden' || style.overflowY!=='hidden' ||
+        !aligned || !['fill','contain','cover'].includes(imageStyle.objectFit) || imageStyle.content!=='normal' ||
+        imageStyle.filter!=='none' || style.filter!=='none' || getComputedStyle(fig).filter!=='none' ||
+        [style,imageStyle].some(s=>s.transform!=='none' || s.scale!=='none' || s.rotate!=='none' ||
+          s.translate!=='none' || s.clip!=='auto' || s.clipPath!=='none' || s.maskImage!=='none') ||
+        deltas.some(d=>Math.abs(d)>1)) issue(target,'focus_geometry',f.caption)
+    return windowEl
+  }
 
   function checkCourse(root,u) {
     const {target,material,transfer}=u
@@ -273,10 +362,11 @@ function measure({units,mode}) {
     const planned = new Set()
     for(const f of u.figures) {
       // Locate a clipped caption by its authored text so that geometry is still checked.
-      const found=figures.filter(x=>[...x.querySelectorAll('figcaption')].some(c=>
-        clean(c.textContent).includes(clean(f.caption))))
+      const found=f.focus ? figures.filter(x=>x.matches('.jj-frame') && x.dataset.focus===f.focus.key) :
+        figures.filter(x=>!x.matches('.jj-frame[data-focus]') && [...x.querySelectorAll('figcaption')].some(c=>
+          clean(c.textContent).includes(clean(f.caption))))
       const fig=found[0]
-      if(found.length!==1){ issue(target,'missing_or_ambiguous_figure',f.caption); continue }
+      if(found.length!==1){ issue(target,f.focus?'focus_source':'missing_or_ambiguous_figure',f.caption); continue }
       if(![...fig.querySelectorAll('figcaption')].some(c=>visible(c)&&spoken(c).includes(clean(f.caption))))
         issue(target,'hidden_caption',f.caption)
       if (planned.has(fig)) issue(target,'repeated_figure',f.caption)
@@ -299,15 +389,22 @@ function measure({units,mode}) {
           if(JSON.stringify(times)!==JSON.stringify(expected)) issue(target,'course_frame',f.caption)
         }
       }
+      const focus=f.focus && focusWindow(fig,f,target)
+      if (!f.focus && fig.matches('figure.jj-frame[data-focus]')) issue(target,'unplanned_focus',f.caption)
       const near=prose.filter(x=>!x.contains(fig))
-      const preceding=near.filter(x=>x.compareDocumentPosition(fig)&Node.DOCUMENT_POSITION_FOLLOWING).at(-1)
-      const following=near.find(x=>x.compareDocumentPosition(fig)&Node.DOCUMENT_POSITION_PRECEDING)
+      const preceding=f.focus ? fig.querySelector(':scope > p[data-look]') :
+        near.filter(x=>x.compareDocumentPosition(fig)&Node.DOCUMENT_POSITION_FOLLOWING).at(-1)
+      const following=f.focus ? fig.querySelector(':scope > p[data-readout]') :
+        near.find(x=>x.compareDocumentPosition(fig)&Node.DOCUMENT_POSITION_PRECEDING)
       for (const [el,key] of [[preceding,'before'],[following,'after']]) {
-        if(!el || !spoken(el).includes(clean(f[key]))) {
+        if(!el || !visible(el) || (f.focus ? spoken(el)!==clean(f[key]) : !spoken(el).includes(clean(f[key])))) {
           issue(target,'missing_reading',f.caption+' '+key+' '+f[key])
           continue
         }
-        const box=fig.getBoundingClientRect(), words=el.getBoundingClientRect()
+        if(focus && clippedText(el)) issue(target,'text_overflow',f.caption+' '+key)
+        const box=(focus||fig).getBoundingClientRect(), words=el.getBoundingClientRect()
+        if(focus && (key==='before' ? words.bottom>box.top+2 : words.top<box.bottom-2))
+          issue(target,'focus_order',f.caption+' '+key)
         if(Math.max(words.top-box.bottom,box.top-words.bottom)>innerHeight/2) issue(target,'detached',f.caption+' '+key)
       }
       const media=[...fig.querySelectorAll('img,svg,[role="img"][aria-label]')].filter(visible)
@@ -318,10 +415,11 @@ function measure({units,mode}) {
         if (sources.size < 2) issue(target,'missing_pair',f.caption)
       }
       for (const img of media) {
-        const rect=img.getBoundingClientRect()
+        const surface=focus || img
+        const rect=surface.getBoundingClientRect()
         let left=Math.max(0,rect.left),right=Math.min(width,rect.right)
         let top=rect.top,bottom=rect.bottom
-        for(let p=img.parentElement;p;p=p.parentElement) {
+        for(let p=surface.parentElement;p;p=p.parentElement) {
           if(p!==document.documentElement && getComputedStyle(p).overflowY!=='visible') {
             const b=p.getBoundingClientRect()
             top=Math.max(top,b.top);bottom=Math.min(bottom,b.bottom)
@@ -331,7 +429,7 @@ function measure({units,mode}) {
             left=Math.max(left,b.left);right=Math.min(right,b.right)
           }
         }
-        if (bottom-top<rect.height-2) issue(target,'clipped_figure',f.caption)
+        if (bottom-top<rect.height-2 || (focus && right-left<rect.width-2)) issue(target,'clipped_figure',f.caption)
         const px=Math.round(right-left)
         images.push({width,target,caption:f.caption,px})
         if(img.tagName==='IMG' && (!img.complete || !img.naturalWidth)) issue(target,'decode',f.caption)
@@ -365,9 +463,10 @@ async function inspect(source,plan,executablePath) {
       await document.fonts.ready
     })
     const issues=[],images=[]
+    const verifiedKeys=await verifiedFocus(page,plan.units)
     for(const width of [360,768,1024,1440]) {
       await page.setViewportSize({width,height:820})
-      const result=await page.evaluate(measure,plan)
+      const result=await page.evaluate(measure,{units:plan.units,mode:plan.mode,verifiedKeys})
       issues.push(...result.issues)
       images.push(...result.images)
     }

@@ -6,7 +6,7 @@ const { chromium } = require('playwright')
 function bodyBlocks() {
   const blocks = []
   const selector = 'h1,h2,h3,h4,h5,h6,summary,p,li,pre,td,th,dd,dt,blockquote'
-  const ignored = 'aside,nav,footer,dialog,figure,form,template,script,style,svg,[hidden],[data-answer]'
+  const ignored = 'aside,nav,footer,dialog,figcaption,form,template,script,style,svg,[hidden],[data-answer]'
   function visible(el) {
     let box=el
     while (box && getComputedStyle(box).display==='contents') box=box.parentElement
@@ -23,6 +23,10 @@ function bodyBlocks() {
     const el = node.parentElement
     const block = el?.closest(selector) || el?.closest('small')
     if (!block || el.closest(ignored) || !visible(el)) continue
+    // Only the visible reading paragraphs in reviewed frame markup are prose.
+    const figure = el.closest('figure')
+    if (figure && (figure.parentElement?.closest('figure') ||
+        !block.matches('figure.jj-frame[data-focus] > p:is([data-look],[data-readout])'))) continue
     const isQuestion = block.tagName==='SUMMARY'
     if (el.closest('details') && !isQuestion) continue
     const css = getComputedStyle(el)

@@ -58,6 +58,18 @@ node --test tests/teaching.test.cjs
 
 讲义要求独立解决问题时，接着用 [transfer.py](transfer.md) 记录闭卷试答及审核，不能以版面检查通过替代。
 
+### 可操作的图与读图局部
+
+按[器件与数据图](instruments.md)将已核实的输入转换为独立 HTML、可嵌入图、首态 SVG，或在 Word 副本里插入带操作说明、读数与原生表格的图。在[局部读图与自测](practice.md)查看原图、局部窗口、读图问题和按主题再练的标记。Python 路径沿用本节开头的设置。器件生成另需 Node.js 20.10+。Word 插图还需 Pillow、python-docx、lxml 和带 Chromium 的 Playwright。
+
+~~~text
+python -B scripts/figures.py assets/figures/bundle.json output/ports
+python -B scripts/figures.py assets/figures/threshold-csv.json output/mean --data assets/figures/timing.csv --word
+python -B scripts/focus.py picture.png notes.json output/close-up
+~~~
+
+最后一条使用自己的图片和[读图说明](practice.md)，输出的 reading-item.json 是单幅图的登记记录。按实际可读性填写 minWidth 后加入对应 unit 的 figures。普通插图、前后两帧和单幅局部各自登记。禁脚本仍应能读到初态、条件、全部读数与限制。
+
 ### 交互检查
 
 只运行自己编写或已经审查并信任的页面。工具会执行内联脚本。它使用新建的浏览器上下文、禁止外部资源并检查页面异常。不要把它当成安全沙箱处理未知网页。安装 Node.js、Playwright 和 Chromium，或在命令末尾传入可信浏览器的路径。
