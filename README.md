@@ -25,6 +25,20 @@ python -B -m unittest discover -s tests -v
 
 详见[本地工具](references/tools.md)、[统计分析](references/data.md)、[修改与验收](references/review.md)。请核对跳过的测试及实际客户端能力，勿将通用底稿当作模板成品。输入、输出和证据留在私有任务目录，不要提交到仓库。
 
+## 版本 1.7.0
+
+读者看完知道要查什么，却找不到入口或不会读结果时，先核对[正文中的关键步骤](references/walkthrough.md)。给每项读者任务登记出发条件、动作、可辨认的字段、判断、限制和复验。计算和实验报告沿各自的顺序检查。知识点沿用完整定义、具体出处、通俗解释和事件。
+
+~~~text
+python -B scripts/compose.py assets/example.json demo.docx
+python -B scripts/walkthrough.py demo.docx assets/walkthrough.json
+python -B scripts/walkthrough.py example.html assets/walkthrough.json
+~~~
+
+- 同一份[核对计划](assets/walkthrough.json)可检查 Word 和 HTML 成品。网页离线关闭页面脚本，Word 仅解析副本。遇到漏项、次序改变或定位含糊，报告对应任务和位置。命中原句仍需检查语义、引文、排版和独立操作。
+- Word 新稿区分正式报告与讲解稿。问题、解答、定义、步骤和图注使用独立段落样式，表格可编辑，带重复表头及页码域。用户提供的模板继续在副本上填写。
+- 对渲染后的 PDF，inspect_doc.py 可提示部分中文短尾行的位置。提示只用于逐页复核，勿用自动缩字代替重新排版。
+
 ## 版本 1.6.0
 
 先确定读者要做出的判断，再决定讲法、图和交付格式。用[写作与验收目标](references/editorial.md)选样段，按[读图方法](references/figures.md)把问题、原图和解释放在一起。专业报告、学习讲义和[答辩演示](references/slides.md)保留各自的阅读顺序。

@@ -310,6 +310,22 @@ def web(path, metrics, issues, pending, lesson):
     return [el.text_content().strip() for el in doc.xpath("//h1|//h2|//h3|//p|//li|//td|//th|//figcaption|//summary")]
 
 
+def page_reading_flags(texts):
+    """Point to unusually short CJK line endings. PDF extraction order needs visual confirmation."""
+    flags = []
+    previous = ""
+    for page, text in enumerate(texts, 1):
+        for line, raw in enumerate(text.splitlines(), 1):
+            token = re.sub(r"\s+", "", raw)
+            if not token or token.isdigit():
+                continue
+            if (len(previous) >= 14 and not re.search(r"[。！？!?]([’”」》])?$", previous)
+                    and re.fullmatch(r"[\u3400-\u9fff]{1,2}[。！？][’”」》]?", token)):
+                flags.append({"page":page, "line":line, "reason":"short_tail"})
+            previous = token
+    return flags
+
+
 def inspect_file(path, toc=False, extract=None, lesson=False):
     path = Path(path)
     digest = fingerprint(path)
@@ -326,8 +342,11 @@ def inspect_file(path, toc=False, extract=None, lesson=False):
         pdf = PdfReader(path)
         parts = []
         metrics.update(pages=len(pdf.pages), no_text=[])
-        for number, page in enumerate(pdf.pages, 1):
-            t = page.extract_text() or ""
+        pages = [page.extract_text() or "" for page in pdf.pages]
+        metrics["line_review"] = page_reading_flags(pages)
+        if metrics["line_review"]:
+            pending.append("inspect_line_endings")
+        for number, t in enumerate(pages, 1):
             if not t.strip():
                 metrics["no_text"].append(number)
             parts.append(f"[p{number}]\n{t}")

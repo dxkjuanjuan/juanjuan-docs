@@ -10,7 +10,7 @@ python -B scripts/inspect_doc.py handout.html --lesson
 python -B scripts/inspect_doc.py guide.pdf --extract guide.txt
 ~~~
 
-需 lxml，PDF 另需 pypdf。支持 DOCX、HTML、PPTX、PDF、MD、TXT。抽取为旁路阅读材料，不代替原件。返回 JSON 的 metrics 为观察值，issues 为结构异常，pending 是待另验项目。异常退出 2。Word 目录识别适用于标题带页码的常规制表符或点线，手工排版、文字框与特殊样式需要实物复核。drawing 包括封面。HTML 的资源索引只表示静态引用，不访问网址，不能发现全部动态加载、同目录回放或交互问题。PDF 空文本页要查原图。遇到不支持的格式不要更名假装转换成功。
+需 lxml，PDF 另需 pypdf。支持 DOCX、HTML、PPTX、PDF、MD、TXT。抽取为旁路阅读材料，不代替原件。返回 JSON 的 metrics 为观察值，issues 为结构异常，pending 是待另验项目。异常退出 2。Word 目录识别适用于标题带页码的常规制表符或点线，手工排版、文字框与特殊样式需要实物复核。drawing 包括封面。HTML 的资源索引只表示静态引用，不访问网址，不能发现全部动态加载、同目录回放或交互问题。PDF 空文本页要查原图。metrics.line_review 以页码和提取行号提示可能单独落在尾行的中文短句。对照排版原图复核。表格和脚注可能误报，也可能漏检。遇到不支持的格式不要更名假装转换成功。
 
 ### 讲义逐节核对
 
@@ -23,6 +23,15 @@ python -B scripts/inspect_doc.py guide.pdf --extract guide.txt
 先独立列清单。不限学科，讲义、作业解析和报告中的教学段落都适用。compose.py 每个讲解条目填写 term、definition、form、authority、locator、plain、event，分别为概念名、含名称的完整定义、引述方式、来源名称与版本、具体位置、通俗拆解、发生在具体条件下的实例。form 从原文、译文、中文释义、综合释义中选择。locator 写到 §2.1、第43页、条目名称或具体小节。source 另记插图或数据来源。普通非教学条目保持原流程。导出 Word、演示稿或 Markdown 后复核原件，检查定义是否被截掉或挤到出处后。
 
 所有教学 HTML 在阅读计划 units 内逐项登记 concepts 数组，包含以上七项。公开网页建议另填 url，须与可见链接一致。应用或练习节只有复用前文概念时可用 applies 数组写明名称。旧计划须迁移。每个概念在对应节内用 data-core 标识名称，内部依次用 data-part="definition"、"source"、"plain"、"event" 标记可见正文。出处按 form、authority、locator 顺序紧跟定义。参阅 [样例](../assets/reading.json)。先运行结构检查，再比对来源原段、课纲和最终界面。断网检查无法核实链接内容、概念遗漏或例子是否恰当。检查通过也需逐条核实，未核实不能交付为正式定义。
+
+### 在交付副本核对完整步骤
+
+对 Word 或 HTML 的知识点、操作、计算或实证段落，执行[正文核对](walkthrough.md)。同一份任务清单可用于两种格式。原生标题用于界定范围，段落、表格、命令示范承担解释。脚本只检查已登记的短语，不给作品打分。
+
+~~~text
+python -B scripts/walkthrough.py example.docx assets/walkthrough.json
+python -B scripts/walkthrough.py example.html assets/walkthrough.json
+~~~
 
 ### 在真实窗口检查讲解过程
 
@@ -93,7 +102,7 @@ python -B scripts/print_pdf.py handout.html reading.pdf
 python -B scripts/print_pdf.py handout.html notes.pdf --notes
 ~~~
 
-Word 用 python-docx，PPTX 用 python-pptx，图片用 Pillow。默认底稿为 A4、宋体 12 磅、1.5 倍行距，非通用校规。PPTX 生成 16:9 可编辑初稿。默认 slide_mode 为 reading，按内容估算分页，短变式可作新一页标题。talk 每节另写一句 point，保留定义和出处，在末页备注中保留推理和解答。制作后按[演示稿验收](slides.md)复看。Word 需要指定模板时直接对副本逐栏填写，保留原生段落、公式、控件、分节和页码。不可用新稿生成器替换模板。复杂内容由执行者按专业规则进一步制作，通用底稿不自带视频提取、动画或自动目录。完整交互讲义须另加适用的交互并实测。
+Word 新稿按用途区分正文与标题、引文、步骤、题干、答案和图表，含可编辑表格和居中 PAGE 页码域。报告填 kind=report。授课稿填 kind=lesson。Word 用 python-docx，PPTX 用 python-pptx，图片用 Pillow。默认底稿为 A4、宋体 12 磅、1.5 倍行距，非通用校规。PPTX 生成 16:9 可编辑初稿。默认 slide_mode 为 reading，按内容估算分页，短变式可作新一页标题。talk 每节另写一句 point，保留定义和出处，在末页备注中保留推理和解答。制作后按[演示稿验收](slides.md)复看。Word 需要指定模板时直接对副本逐栏填写，保留原生段落、公式、控件、分节和页码。不可用新稿生成器替换模板。复杂内容由执行者按专业规则进一步制作，通用底稿不自带视频提取、动画或自动目录。完整交互讲义须另加适用的交互并实测。
 
 静态 HTML 打印另需 Node.js 和可解析的 playwright 包、Chromium。可用 --browser 指向可信浏览器。禁脚本、断网打印。交互 HTML 用独立浏览器按打印逻辑核验。不得将被拒绝的页面删去脚本后冒充已验。图片、媒体及文件块需要相应使用权。统计与绘图见 [数据](data.md)。
 

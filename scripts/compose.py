@@ -48,14 +48,15 @@ def md_table(row):
 def docx_table(doc, row):
     from docx.oxml import OxmlElement
     from docx.oxml.ns import qn
-    from docx.shared import Pt
+    from word_layout import header_rule, table_style
     grid = row["table"]
-    doc.add_paragraph(row["lead_in"]).paragraph_format.keep_with_next = True
+    doc.add_paragraph(row["lead_in"], "Reading Cue").paragraph_format.keep_with_next = True
     cap = doc.add_paragraph(row["caption"], "Caption")
     cap.paragraph_format.keep_with_next = True
     cap.alignment = 1
     table = doc.add_table(rows=0,cols=len(grid["headers"]))
-    table.style = "Table Grid"
+    ink = str(doc.styles["Heading 1"].font.color.rgb)
+    table_style(table, ink)
     for n, line in enumerate([grid["headers"], *grid["rows"]]):
         tr = table.add_row()
         tr._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
@@ -63,14 +64,13 @@ def docx_table(doc, row):
             tr._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))
         for cell,value in zip(tr.cells,line):
             p = cell.paragraphs[0]
-            p.paragraph_format.space_after = Pt(2)
-            p.paragraph_format.space_before = Pt(2)
+            p.style = "Table Text"
+            if n == 0:
+                p.paragraph_format.keep_with_next = True
             run = p.add_run(value)
             run.bold = n == 0
             if n == 0:
-                shade = OxmlElement("w:shd")
-                shade.set(qn("w:fill"),"E6EEF6")
-                cell._tc.get_or_add_tcPr().append(shade)
+                header_rule(cell, ink)
 
 
 def prepare(source):
@@ -189,7 +189,7 @@ def as_md(draft):
 
 def add_docx_source(doc, row):
     """Use a normal link relationship. No remote template or auto-updating field."""
-    p = doc.add_paragraph(style="Caption")
+    p = doc.add_paragraph(style="Evidence Note")
     p.paragraph_format.keep_with_next = True
     if not row.get("url"):
         p.add_run(citation(row))
@@ -197,40 +197,23 @@ def add_docx_source(doc, row):
     from docx.oxml import OxmlElement
     from docx.oxml.ns import qn
     from docx.opc.constants import RELATIONSHIP_TYPE as RT
-    from docx.shared import RGBColor
     link = OxmlElement('w:hyperlink')
     link.set(qn('r:id'), p.part.relate_to(row["url"], RT.HYPERLINK, is_external=True))
     run = p.add_run(citation(row))
     run.underline = True
-    run.font.color.rgb = RGBColor.from_string('1A5575')
+    run.font.color.rgb = doc.styles["Heading 1"].font.color.rgb
     link.append(run._r)
     p._p.append(link)
 
 
 def as_docx(draft, output):
-    from docx import Document
-    from docx.shared import Cm, Pt, RGBColor
-    from docx.oxml.ns import qn
-    d = Document()
-    page = d.sections[0]
-    page.page_width, page.page_height = Cm(21), Cm(29.7)
-    page.left_margin = page.right_margin = Cm(2.5)
-    for key, name, size in [("Normal", "宋体", 12), ("Title", "黑体", 22), ("Heading 1", "黑体", 16),
-                            ("Caption", "宋体", 10)]:
-        style = d.styles[key]
-        style.font.name, style.font.size = "Times New Roman", Pt(size)
-        style.element.rPr.rFonts.set(qn("w:eastAsia"), name)
-        style.font.color.rgb = RGBColor.from_string("172B43")
-    d.styles["Normal"].paragraph_format.line_spacing = 1.5
-    d.styles["Normal"].paragraph_format.space_after = Pt(5)
-    caption = d.styles["Caption"].paragraph_format
-    caption.space_before, caption.space_after = Pt(4), Pt(4)
-    caption.keep_with_next = False
-    d.add_heading(draft["title"], 0)
+    from docx.shared import Cm, Pt
+    from word_layout import create, step
+    d = create(draft)
     for r in draft["sections"]:
         d.add_heading(r["title"], 1)
         if r.get("definition"):
-            d.add_paragraph().add_run(r["definition"]).bold = True
+            d.add_paragraph(r["definition"], "Definition")
             d.paragraphs[-1].paragraph_format.keep_with_next = True
             add_docx_source(d, r)
             d.add_paragraph(r["plain"])
@@ -239,19 +222,25 @@ def as_docx(draft, output):
             docx_table(d, r)
         if "bytes" in r:
             if r.get("lead_in"):
-                d.add_paragraph(r["lead_in"]).paragraph_format.keep_with_next = True
+                d.add_paragraph(r["lead_in"], "Reading Cue").paragraph_format.keep_with_next = True
             w, h = r["size"]
             d.add_picture(io.BytesIO(r["bytes"]), width=Cm(min(15, 16*w/h)))
             d.paragraphs[-1].paragraph_format.keep_with_next = True
             d.paragraphs[-1].alignment = 1
             d.add_paragraph(r["caption"], "Caption").alignment = 1
-        for line in r["text"].splitlines():
-            d.add_paragraph(line)
+            if r.get("focus"):
+                d.add_paragraph(r["focus"], "Evidence Note").paragraph_format.keep_with_next = True
+        for index, line in enumerate(r["text"].splitlines()):
+            paragraph = d.add_paragraph(line)
+            if index == 0 and ("table" in r or "bytes" in r):
+                paragraph.paragraph_format.space_before = Pt(7)
+        for i, (obs, why) in enumerate(r.get("steps", []), 1):
+            step(d, i, obs, why)
         if r.get("source"):
-            d.add_paragraph(r["source"], "Caption")
+            d.add_paragraph(r["source"], "Evidence Note")
         if r.get("question"):
-            d.add_paragraph(r["question"]).paragraph_format.keep_with_next = True
-            d.add_paragraph(r["answer"])
+            d.add_paragraph(r["question"], "Question").paragraph_format.keep_with_next = True
+            d.add_paragraph(r["answer"], "Answer")
     d.save(output)
 
 
@@ -264,7 +253,7 @@ def compose(source, output):
     draft = prepare(source.resolve())
     suffix = output.suffix.lower()
     buffer = io.BytesIO()
-    if suffix != ".html":
+    if suffix in (".md", ".pptx"):
         for section in draft["sections"]:
             for i, (obs, why) in enumerate(section.get("steps", []), 1):
                 section["text"] += f"\n{i}. {obs}　{why}"
