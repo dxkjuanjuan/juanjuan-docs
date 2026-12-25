@@ -62,14 +62,16 @@ def delivery_verified(access):
             or not isinstance(rows, list) or len(rows) != count
             or not isinstance(coverage, str) or not coverage.strip()):
         return False
+    seen = set()
     for index, row in enumerate(rows, 1):
         if not isinstance(row, dict) or type(row.get("index")) is not int or row["index"] != index:
             return False
         section, sent = row.get("expected"), row.get("sent")
         if (not isinstance(section, str) or not section.strip() or section != row.get("observed")
                 or not isinstance(sent, str) or not re.fullmatch(r"[a-f0-9]{64}", sent)
-                or sent != row.get("received")):
+                or sent != row.get("received") or sent in seen):
             return False
+        seen.add(sent)
     return True
 
 
@@ -115,7 +117,7 @@ def check(lesson, plan, lock, reading):
                 and type(access.get("closed_calls")) is int and access["closed_calls"] == 0
                 and isinstance(access.get("basis"), str) and access["basis"].strip()
                 and delivery_verified(access))
-    if mode == "blind" and reader == "model" and not recorded:
+    if mode == "blind" and not recorded:
         independent, extensions = [], []
         status = "audit_required"
     elif gaps:

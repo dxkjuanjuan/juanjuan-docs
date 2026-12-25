@@ -25,6 +25,41 @@ python -B -m unittest discover -s tests -v
 
 详见[本地工具](references/tools.md)、[统计分析](references/data.md)、[修改与验收](references/review.md)。请核对跳过的测试及实际客户端能力，勿将通用底稿当作模板成品。输入、输出和证据留在私有任务目录，不要提交到仓库。
 
+## 版本 1.9.0
+
+第一组例子从一把尺开始。支点在 30 cm，手指在 45 cm，为什么只用 15 cm 计算？把手指移到 15 cm，距离没有变。如果把答案写死成 15，也能连对两次。再把手指移到 20 cm，真正引用单元格的公式才会跟着变。这条读者路径用来试验下面四项功能。
+
+- [三册](references/series.md)共用一份经过核对的底稿。详解从定义、出处讲到推导。同一对象的数值或状态变化时，可以并列给出各阶段的原始行和读法。归纳让读者先回忆再查对照和解法。操作册按本节对象检索，列出准备步骤、输入、原因、读数和纠错。三者可离线互跳。公式、查询、设备操作和手工观察可以混用。
+- [四种版面](references/visual.md)分别服务讲义、论文、实验报告和答辩。先确定要读回什么，在实际导出的 PDF 和多种窗口中检查，再记录每页看到的结果。模板与课程要求优先。
+- [十种图](references/instruments.md)中新增分压电路、杠杆、IPv4 路由器、采样与斜率。可切换输入并核对条件、图形和结果，保留静态图与数值表。实际部署和测量仍需独立证据。
+- [五项试读](references/mastery.md)分开复述、判断、推导、操作和迁移。先收首答，再发变式。可另登记会使结果发生变化的对照输入。试读助手的原答、复核人代跑和真人操作分开报告。
+
+### 在本地生成力学三册
+
+在仓库根目录运行。三册使用 Python 3.10+、lxml、Pillow 和 Node.js 20.10+。检查网页用 Node 可解析的 playwright 和 Chromium。已有浏览器可设置 TEACHING_BROWSER。只对审查过的本地 HTML 使用 --trusted。复制测试使用模拟剪贴板，不会运行页面内的操作原文。
+
+~~~text
+python -B scripts/series.py build assets/series.json work/forces
+python -B scripts/series.py verify work/forces --plan assets/series.json
+node scripts/teaching.cjs work/forces/01-learn.html work/forces/reading.json
+node scripts/series_check.cjs assets/series.json work/forces --trusted
+node scripts/layout.cjs work/forces/01-learn.html work/proof-1 --trusted
+python -B scripts/series_paper.py assets/series.json learn work/proof-1/print.pdf
+python -B scripts/visual.py render work/proof-1/print.pdf assets/visual.json work/pages
+~~~
+
+在 work/forces 打开 01-learn.html。分发时只取 books.zip，接收方先把三份 HTML 解压到同一文件夹。重做请换新目录。跨册跳转、直接定位、按键、点击复制和手动复制都应在目标阅读器中实试。鼠标停留复制只对允许此动作的条目生效，还需读者主动勾选。
+
+### 检查新功能
+
+~~~text
+node --test tests/principles.test.mjs tests/principles.browser.mjs tests/series_check.browser.cjs
+node tests/series.browser.cjs work/forces
+node tests/layout.browser.cjs
+~~~
+
+上面的 series.browser.cjs 专门回归力学示例。换成自己的课程，用 series_check.cjs 对照自己的底稿和成品。纸面核验按[操作说明](references/series.md)覆盖另两册。read_screens、read_pages 与 reader_required 都在提醒还要看实际内容。不能从脚本状态推断真人已经学会。
+
 ## 版本 1.8.0
 
 这次要解决的场景是“知道看哪张图，依然不知道读哪一行、为什么这样判断”。有三种用法，均可和原有的讲义、报告与演示流程组合。

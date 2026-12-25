@@ -1,5 +1,6 @@
 // Inputs are data only. Generate every accessible state before producing any markup.
-export const kinds = ['switch', 'bundle', 'scale', 'ratio', 'threshold']
+import {principles,guide,titles} from './principles.mjs'
+export const kinds = ['switch', 'bundle', 'scale', 'ratio', 'threshold',...Object.keys(titles)]
 const common = ['id','kind','title','source','mode','question','limit']
 function ensure(ok, why) { if (!ok) throw new Error(why) }
 function fields(o, keys) {
@@ -160,6 +161,7 @@ function bundle({ports,speed,minimum,maximum,rows:a}) {
 }
 export function compile(spec) {
   const options = new Map([
+    ...principles({rows,count,ensure,machine,list,unique}),
     ['switch', [['ports','frames'],learn]],['bundle',[['ports','speed','minimum','maximum','rows'],bundle]],
     ['threshold',[['min','max','threshold','rule','unit','rows'],compare]],
     ['scale',[['min','max','unit','rows'],scale]],['ratio',[['basis','rows'],ratio]]
@@ -171,7 +173,7 @@ export function compile(spec) {
   ensure(/^[a-z][a-z0-9-]{0,39}$/.test(spec.id),'标识符无效')
   ensure(['教学示例','材料摘录','实测记录','模拟结果'].includes(spec.mode),'请说明资料性质')
   const states=make(spec)
-  let legend
+  let legend=guide(spec)
   if(spec.kind==='switch') legend='从左到右为 '+spec.ports.join('、')+'。上排小灯标入口，下排长灯标出口。按顺序回放，每一步都从此前的记录继续。'
   if(spec.kind==='bundle') legend='从左到右为 '+spec.ports.join('、')+'。上排亮代表可用，下排亮代表已选中。按口号从小到大选，至少 '+spec.minimum+' 条，至多 '+spec.maximum+' 条。'
   if(spec.kind==='scale') {

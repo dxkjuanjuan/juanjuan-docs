@@ -1,0 +1,32 @@
+{
+  "id": "demo-lever",
+  "kind": "lever",
+  "mode": "教学示例",
+  "title": "手轻一些，也能压下去吗",
+  "question": "左边施力 6 N，右边只用 3 N。右手移到哪里恰好平衡？",
+  "limit": "从静止水平位置释放。轻杆、固定无摩擦支点、力竖直向下。只判断刚释放时的转向。",
+  "source": "OpenStax《University Physics》卷一 §10.6 Torque，参数为教学设定。",
+  "rows": [
+    {
+      "name": "右手距支点 15 cm",
+      "leftN": 6,
+      "leftCm": 15,
+      "rightN": 3,
+      "rightCm": 15
+    },
+    {
+      "name": "右手距支点 30 cm",
+      "leftN": 6,
+      "leftCm": 15,
+      "rightN": 3,
+      "rightCm": 30
+    },
+    {
+      "name": "右手距支点 45 cm",
+      "leftN": 6,
+      "leftCm": 15,
+      "rightN": 3,
+      "rightCm": 45
+    }
+  ]
+}

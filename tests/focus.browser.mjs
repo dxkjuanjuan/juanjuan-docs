@@ -46,6 +46,8 @@ for(const width of [320,1280]){
         return Math.abs(q.y-r.y-y*q.height/h)<0.2&&Math.abs(q.x-r.x-x*q.width/w)<0.2&&
           Math.abs(r.width-1024*q.width/w)<0.2&&q.height>0&&document.body.scrollWidth<=innerWidth
       }))
+      assert.ok(await f.locator('figcaption span').evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=13),
+        'source must stay legible even inside the smaller caption')
       const open=f.locator('[data-open-frame]')
       if(i===0)await open.tap()
       else await open.press('Enter')

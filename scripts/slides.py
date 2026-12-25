@@ -96,8 +96,8 @@ def page_title(row, page, index):
     return row["title"]
 
 
-def comparison(slide, row, heading):
-    from pptx.enum.text import MSO_ANCHOR
+def comparison(slide, row, heading, *, with_point=False):
+    from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
     grid = row["table"]
     data = [grid["headers"], *grid["rows"]]
     columns = len(grid["headers"])
@@ -111,13 +111,20 @@ def comparison(slide, row, heading):
     box(slide,row["lead_in"],.72,1.49,11.7,.86,22,True)
     if heading != row["caption"]:
         box(slide,row["caption"],.72,2.55,11.7,.4,17)
-    h = min(.92,3.4/len(data))
+    available = 3.4
+    if with_point:
+        if line_cost(row["point"],11.7,22)>2:
+            raise ValueError("shorten the table conclusion and put the reasoning in the notes")
+        available = 2.50
+    h = min(.92,available/len(data))
     if h<.78 and any(line_cost(t,cell_width-.24,19)>1 for r in data for t in r):
         raise ValueError("split tall table rows across slides")
     grid_shape = slide.shapes.add_table(len(data), columns, Inches(.72), Inches(3.08),
                                         Inches(11.8), Inches(h*len(data)))
     table = grid_shape.table
     table.first_row = True
+    if with_point:
+        box(slide,row["point"],.72,3.28+h*len(data),11.7,.89,22,True,"153F78")
     for i, r in enumerate(data):
         for j, t in enumerate(r):
             c = table.cell(i,j)
@@ -127,6 +134,8 @@ def comparison(slide, row, heading):
             c.fill.solid()
             c.fill.fore_color.rgb = RGBColor.from_string("164675" if not i else "EDF3F9" if i%2 else "F7F9FD")
             p = c.text_frame.paragraphs[0]
+            if j+1 in grid.get("numeric", []):
+                p.alignment = PP_ALIGN.RIGHT
             p.font.name, p.font.size, p.font.bold = "Microsoft YaHei", Pt(19), i==0
             p.font.color.rgb = RGBColor.from_string("FFFFFF" if not i else "1B3551")
 
@@ -148,9 +157,12 @@ def as_slides(draft, output):
         left = 6.60 if image else .72
         width = 12.60 - left
         parts=slide_body(row,talk)
+        with_point = draft.get("profile") == "defense" and "table" in row
         if "table" in row:
             split=next(i for i,(role,_) in enumerate(parts) if role=="lead_in")
-            pages=paginate(parts[:split],width)+[None]+reading_pages(parts[split+1:],width)
+            pages=paginate(parts[:split],width)+[None]
+            if not with_point:
+                pages += reading_pages(parts[split+1:],width)
         else:
             pages=reading_pages(parts,width)
         for index, page in enumerate(pages,1):
@@ -169,7 +181,7 @@ def as_slides(draft, output):
                     raise ValueError("move long image explanations into body text")
                 box(slide,row["caption"],.72,5.68,5.36,.88,14)
             if page is None:
-                comparison(slide,row,heading)
+                comparison(slide,row,heading,with_point=with_point)
                 page=[]
             # PowerPoint makes one paragraph for every newline, including blank lines.
             lines=[(role,line) for role,part in page for line in part.split("\n")]

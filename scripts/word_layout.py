@@ -40,12 +40,18 @@ def create(draft):
     lesson = draft.get("kind") == "lesson" or (
         draft.get("kind") != "report" and any(s.get("definition") for s in draft["sections"]))
     ink, accent, secondary = ("182939","154D62","455B66") if lesson else ("000000",)*3
+    profile = draft.get("profile")
+    if profile == "lab":
+        ink, accent, secondary = "182F3C", "155453", "3F535B"
     doc = Document()
     doc.core_properties.title = draft["title"][:255]
     page = doc.sections[0]
     page.page_width, page.page_height = Cm(21), Cm(29.7)
     page.left_margin = page.right_margin = Cm(2.5)
     page.top_margin, page.bottom_margin = Cm(2.35), Cm(2.25)
+    if profile == "paper":
+        page.left_margin, page.right_margin = Cm(3), Cm(2.5)
+        page.top_margin = page.bottom_margin = Cm(2.5)
     page.footer_distance = Cm(1.15)
     for spec in (
         ("Normal", "宋体", 12, ink, False, 0, 5, 1.5),
@@ -75,7 +81,7 @@ def create(draft):
     footer.style, footer.alignment = "Folio", 1
     field(footer, "PAGE")
     heading = doc.add_heading(draft["title"], 0)
-    heading.alignment = 0 if lesson else 1
+    heading.alignment = 0 if lesson or profile == "lab" else 1
     return doc
 
 

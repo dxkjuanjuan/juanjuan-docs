@@ -20,7 +20,7 @@ python -B scripts/transfer.py check lesson.html plan.json lock.json reading.json
 
 先按原件独立登记节序和必读的交互状态，检查每节首尾、相邻页接缝、正文覆盖、图注和最后一页。交互改变页面高度后重算坐标。切勿只从同一张超长图切页后再与该图比较，整图本身也可能重复。错页、漏页、模糊或提前揭题应停止该轮，保留失败原因，重新渲染并换新读者。不得只因看图路径正确就算材料完整。
 
-图片交付时，评分记录的 access 增填 delivery 为 pages、page_count 为预期页数、coverage 为对照原稿的方法和定位。pages 按真实收取顺序逐页写 index（从 1 开始）、expected（预定章节或状态）、observed（实际章节或状态）、sent（原图 SHA-256）和 received（调用返回图片 SHA-256），摘要均用小写十六进制。原图、真实返回和页序分别核查，不得复制预期值当作观察值。工具平台重编码、缺记录或未能核对就标 uncertain。脚本只检查申报值的一致性，不能替代对原件、实际日志和图上内容的查验。直接读文档沿用原记录。
+图片交付时，评分记录的 access 增填 delivery 为 pages、page_count 为预期页数、coverage 为对照原稿的方法和定位。pages 按真实收取顺序逐页写 index（从 1 开始）、expected（预定章节或状态）、observed（实际章节或状态）、sent（原图 SHA-256）和 received（调用返回图片 SHA-256），摘要均用小写十六进制。同一摘要在多页重复时，回看是否重复发送了同一画面。拆清交付范围，重新核对后再测。原图、真实返回和页序分别核查，不得复制预期值当作观察值。工具平台重编码、缺记录或未能核对就标 uncertain。脚本只检查申报值的一致性，不能替代对原件、实际日志和图上内容的查验。直接读文档沿用原记录。
 
 ## 不给提示的模拟排障
 
@@ -47,7 +47,7 @@ python -B scripts/transfer.py check lesson.html plan.json lock.json reading.json
 }
 ~~~
 
-reader 可填 model 或 human。mode 可填 blind、reread 或 assisted。只有模型首次闭卷并有审查者核实的 within_scope、有效 basis 和零工具调用，才可登记独立作答。审核工具校验的是这份声明的一致性，无法验证陈述真实性。回答分 independent、partial 和 blocked。后两项必须写 gap。未答写明原因，保留题目。出现错误时保留首答，不能让读者看完答案再覆盖。遇到合理异议记下判据变更。
+reader 可填 model 或 human。mode 可填 blind、reread 或 assisted。真人和模型均须首次闭卷，并有审查者核实的 within_scope、有效 basis 和零工具调用，才可登记独立作答。审核工具校验的是这份声明的一致性，无法验证陈述真实性。回答分 independent、partial 和 blocked。后两项必须写 gap。未答写明原因，保留题目。出现错误时保留首答，不能让读者看完答案再覆盖。遇到合理异议记下判据变更。
 
 ## 解读结果
 

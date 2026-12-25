@@ -1,0 +1,26 @@
+{
+  "id": "demo-divider",
+  "kind": "divider",
+  "mode": "教学示例",
+  "title": "同一对电阻，接上负载以后",
+  "question": "空载有 6 V，接上一个电阻，怎么只剩 4 V？",
+  "limit": "理想直流源，输出电压对地测量。只算纯电阻稳态，不含表内阻及元件误差。",
+  "source": "OpenStax《College Physics》§21.1 Resistors in Series and Parallel，参数为教学设定。",
+  "vin": 12,
+  "top": 1000,
+  "lower": 1000,
+  "rows": [
+    {
+      "name": "输出开路",
+      "load": null
+    },
+    {
+      "name": "接 1 kΩ",
+      "load": 1000
+    },
+    {
+      "name": "换成 2 kΩ",
+      "load": 2000
+    }
+  ]
+}

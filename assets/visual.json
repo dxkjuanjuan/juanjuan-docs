@@ -1,0 +1,32 @@
+{
+  "profile": "lecture",
+  "anchors": [
+    {
+      "id": "chapter",
+      "text": "手放在45，为什么只算15",
+      "role": "heading"
+    },
+    {
+      "id": "lead",
+      "text": "把一把长尺想成跷跷板",
+      "role": "body"
+    },
+    {
+      "id": "term",
+      "text": "力臂是转轴",
+      "role": "body"
+    }
+  ],
+  "relations": [
+    {
+      "a": "chapter",
+      "b": "lead",
+      "rule": "near"
+    },
+    {
+      "a": "lead",
+      "b": "term",
+      "rule": "below"
+    }
+  ]
+}

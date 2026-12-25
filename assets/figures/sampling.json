@@ -1,0 +1,24 @@
+{
+  "id": "demo-sampling",
+  "kind": "sampling",
+  "mode": "教学示例",
+  "title": "相同的点可以来自不同的波",
+  "question": "每秒读 12 个点，2 Hz 和 10 Hz 能区分吗？",
+  "limit": "单位振幅、零初相余弦，理想瞬时等间隔采样。给出第一奈奎斯特区内等效频率，不据此反推唯一原信号。",
+  "source": "Analog Devices 教程 MT-002，图 4 Aliasing in the Time Domain。频率为教学设定。",
+  "rate": 12,
+  "rows": [
+    {
+      "name": "2 Hz",
+      "hz": 2
+    },
+    {
+      "name": "10 Hz",
+      "hz": 10
+    },
+    {
+      "name": "6 Hz",
+      "hz": 6
+    }
+  ]
+}

@@ -5,7 +5,7 @@ const { chromium } = require('playwright')
 
 function bodyBlocks() {
   const blocks = []
-  const selector = 'h1,h2,h3,h4,h5,h6,summary,p,li,pre,td,th,dd,dt,blockquote'
+  const selector = 'h1,h2,h3,h4,h5,h6,summary,p,li,pre,td,th,dd,dt,blockquote,[data-step] .snippet > code'
   const ignored = 'aside,nav,footer,dialog,figcaption,form,template,script,style,svg,[hidden],[data-answer]'
   function visible(el) {
     let box=el

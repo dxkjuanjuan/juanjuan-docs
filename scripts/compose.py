@@ -8,6 +8,7 @@ from html import escape
 from pathlib import Path
 from json_input import read_json
 from concepts import validate_concept, citation, FIELDS
+from profiles import apply_profile
 
 
 def validate_table(row):
@@ -16,11 +17,15 @@ def validate_table(row):
         raise ValueError("use one image or one native table per draft section")
     if not all(isinstance(row.get(k), str) and row[k].strip() for k in ("lead_in","caption","source")):
         raise ValueError("native table needs lead_in, caption and source")
-    if not isinstance(grid, dict) or set(grid) != {"headers","rows"}:
+    if not isinstance(grid, dict) or set(grid) - {"numeric"} != {"headers","rows"}:
         raise ValueError("table requires headers and rows")
     headings, values = grid["headers"], grid["rows"]
     if not isinstance(headings, list) or not headings or not isinstance(values, list) or not values:
         raise ValueError("empty table")
+    cols = grid.get("numeric", [])
+    if (not isinstance(cols, list) or any(type(c) is not int or not 1 <= c <= len(headings) for c in cols)
+            or len(set(cols)) != len(cols)):
+        raise ValueError("numeric 需要不重复的列号，从 1 开始")
     for line in [headings, *values]:
         if (not isinstance(line, list) or len(line) != len(headings) or
                 any(not isinstance(cell,str) or not cell.strip() or "\n" in cell or "\r" in cell for cell in line)):
@@ -29,8 +34,16 @@ def validate_table(row):
 
 def html_table(row):
     grid = row["table"]
-    headers = "".join(f'<th scope="col">{escape(s)}</th>' for s in grid["headers"])
-    rows = "".join("<tr>"+"".join(f"<td>{escape(s)}</td>" for s in line)+"</tr>" for line in grid["rows"])
+    def cells(line, tag):
+        values = []
+        for n, s in enumerate(line, 1):
+            attrs = ' scope="col"' if tag == "th" else ""
+            if n in grid.get("numeric", []):
+                attrs += ' style="text-align:right"'
+            values.append(f"<{tag}{attrs}>{escape(s)}</{tag}>")
+        return "".join(values)
+    headers = cells(grid["headers"], "th")
+    rows = "".join("<tr>"+cells(line, "td")+"</tr>" for line in grid["rows"])
     return (f'<p class="lead-in">{escape(row["lead_in"])}</p>'
             f'<div class="scroll" role="region" tabindex="0" aria-label="{escape(row["caption"])}">'
             f'<table><caption>{escape(row["caption"])}</caption><thead><tr>{headers}</tr></thead>'
@@ -42,7 +55,8 @@ def md_table(row):
         return "| " + " | ".join(c.replace("|",r"\|") for c in values) + " |"
     grid = row["table"]
     return [row["lead_in"], row["caption"], "\n".join([cells(grid["headers"]),
-        cells(["---"]*len(grid["headers"])), *(cells(r) for r in grid["rows"])])]
+        cells(["---:" if n in grid.get("numeric", []) else "---"
+               for n in range(1, len(grid["headers"])+1)]), *(cells(r) for r in grid["rows"])])]
 
 
 def docx_table(doc, row):
@@ -62,8 +76,10 @@ def docx_table(doc, row):
         tr._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
         if n == 0:
             tr._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))
-        for cell,value in zip(tr.cells,line):
+        for col, (cell,value) in enumerate(zip(tr.cells,line), 1):
             p = cell.paragraphs[0]
+            if col in grid.get("numeric", []):
+                p.alignment = 2
             p.style = "Table Text"
             if n == 0:
                 p.paragraph_format.keep_with_next = True
@@ -75,6 +91,7 @@ def docx_table(doc, row):
 
 def prepare(source):
     draft = read_json(source)
+    apply_profile(draft)
     if not draft["title"].strip() or not isinstance(draft["sections"], list) or not draft["sections"]:
         raise ValueError("title and sections required")
     lesson = draft.get("kind") == "lesson" or (
@@ -232,6 +249,8 @@ def as_docx(draft, output):
                 d.add_paragraph(r["focus"], "Evidence Note").paragraph_format.keep_with_next = True
         for index, line in enumerate(r["text"].splitlines()):
             paragraph = d.add_paragraph(line)
+            if draft.get('profile') == 'paper':
+                paragraph.paragraph_format.first_line_indent = Pt(24)
             if index == 0 and ("table" in r or "bytes" in r):
                 paragraph.paragraph_format.space_before = Pt(7)
         for i, (obs, why) in enumerate(r.get("steps", []), 1):
@@ -252,6 +271,7 @@ def as_slides(draft, output):
 def compose(source, output):
     draft = prepare(source.resolve())
     suffix = output.suffix.lower()
+    apply_profile(draft, suffix)
     buffer = io.BytesIO()
     if suffix in (".md", ".pptx"):
         for section in draft["sections"]:

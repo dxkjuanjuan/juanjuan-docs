@@ -94,6 +94,18 @@ class TransferTests(unittest.TestCase):
             self.assertEqual(result["independent"], [])
             self.assertEqual(result["status"], "audit_required")
 
+    def test_humans_need_the_same_evidence_for_independent_credit(self):
+        self.execute("prepare")
+        self.record["reader"]="human"
+        ok=self.record["access"]
+        self.assertEqual(self.execute("check")["status"],"reader_record_only")
+        for access in [None,dict(ok,result="outside_scope"),dict(ok,closed_calls=1)]:
+            with self.subTest(access=access):
+                self.record["access"]=access
+                result=self.execute("check",2)
+                self.assertEqual(result["status"],"audit_required")
+                self.assertEqual(result["independent"],[])
+
     def test_image_delivery_needs_coverage_and_the_actual_returned_pages(self):
         self.execute("prepare")
         audit = self.record["access"]
@@ -102,7 +114,7 @@ class TransferTests(unittest.TestCase):
         last = dict(index=2, expected="end", observed="end", sent="b"*64, received="b"*64)
         audit.update(page_count=2, coverage="Checked the first and last paragraphs of both sections")
         for rows in [[], [first], [first, first], [last, first], [first,dict(last,observed="start")],
-                     [first,dict(last,received="a"*64)], [first,dict(last,sent="?",received="?")]]:
+                     [first,dict(last,received="a"*64)], [first,dict(last,sent="a"*64,received="a"*64)], [first,dict(last,sent="?",received="?")]]:
             audit["pages"] = rows
             report = self.execute("check", 2)
             self.assertEqual(report["status"], "audit_required")

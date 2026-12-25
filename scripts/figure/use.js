@@ -8,12 +8,14 @@
    const art=area.querySelector('svg')
    const table=figure.querySelector('.jf-more')
    const slider=art.querySelector('[data-slide]')
+   const scenes=[...art.querySelectorAll('[data-scene]')]
    const lamps=[...art.querySelectorAll('[data-bulb]')]
    const states=controls.map(button=>JSON.parse(button.dataset.pose))
    const rows=[...figure.querySelectorAll('.jf-rows tbody tr')]
    function go(index) {
      const pose=states[index]
      const [step,readout,explanation]=[...rows[index].cells].map(c=>c.textContent)
+     for(const g of scenes)g.setAttribute('display',Number(g.dataset.scene)===pose.scene?'inline':'none')
      if(slider)slider.setAttribute('transform',pose.move)
      for(const g of lamps)g.dataset.on=String(Number(pose.lit.includes(g.dataset.bulb)))
      controls.forEach((b,i)=>b.setAttribute('aria-pressed',String(index===i)))

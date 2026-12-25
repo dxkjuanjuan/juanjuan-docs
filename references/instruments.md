@@ -16,6 +16,23 @@
 
 每份底稿都写 id、kind、title、mode、question、limit、source。id 在同页内唯一，首字符小写英文字母，其后只用小写英文字母、数字、连字符，总长至多 40。标题至多 60 个字符，问题、限制与出处各至多 220 个字符。按原件标明资料性质，mode 取教学示例、材料摘录、实测记录或模拟结果。名称在组内唯一，避免预留的“平均值”“合并”。默认 2 到 24 行，每个端口面板 2 到 8 口。刻度数值绝对值不超过 10¹²，最多 12 位小数。若输入会丢失精度或标签过长，先说明单位换算，保留原值再换算。
 
+## 从实体读到原理
+
+这五种底稿使用整数输入，rows 每行有唯一 name 以及下表列出的变量。每一步先独立计算，再看图。实体投影用来解释口序、位置与测量。原理图保留方向、基准点、符号或同一时刻的对应关系。有测量义务时另取原始记录。图上相近的像素不能证明数值相等。
+
+| 对象与来源 | 输入范围 | 独立对照与边界 |
+|---|---|---|
+| [分压电路](../assets/figures/divider.json) · [OpenStax §21.1](https://openstax.org/books/college-physics/pages/21-1-resistors-in-series-and-parallel) | vin 为 1 至 1000 V，top、lower 为 1 至 1000000 Ω。每行 load 是同范围的负载或 null，后者表示开路 | 先求并联的等效电阻，再求分压。相同上下臂空载得电源一半，接入等值负载得三分之一。理想元件教学，不作接线或设备选型依据 |
+| [杠杆](../assets/figures/lever.json) · [OpenStax §10.6](https://openstax.org/books/university-physics-volume-1/pages/10-6-torque) | 每行 leftN、rightN 为 1 至 1000 N，leftCm、rightCm 为 1 至 100 cm | 水平杆从静止释放，两力竖直向下，忽略杆重和摩擦。左力矩减右力矩。正负对应初始转向，零只说明力矩平衡。位置按比例，箭头只示方向 |
+| [路由器](../assets/figures/router.json) · [RFC 1812 §5.2.4.3](https://www.rfc-editor.org/rfc/rfc1812.html#section-5.2.4.3) | ports 为 2 至 8 个出口名，routes 给 1 至 16 对规范 IPv4 前缀和口号，主机位清零，禁止同一前缀重复。每行 dest 为目的地址 | 同时匹配 /0、/24、/32 时选 /32。移除全部匹配项时没有亮起的出口。模型只从给定可用路由中找最长匹配。实际策略、设备状态和连通性另查 |
+| [采样](../assets/figures/sampling.json) · [Analog Devices MT-002](https://www.analog.com/media/en/training-seminars/tutorials/MT-002.pdf#page=5) | rate 每秒 2 至 100000 个样本。每行 hz 从 0 到 2 倍 rate | 单位幅度、零初相的余弦，从时刻 0 等间隔取 13 点。8 Hz 采样时 3 Hz 和 5 Hz 的样本逐点相同，两点之间的曲线仍不同。不能从这些点唯一恢复任意原信号 |
+| [两点斜率](../assets/figures/slope.json) · [OpenStax §11.4](https://openstax.org/books/prealgebra/pages/11-4-understand-slope-of-a-line) | x0、y0 给点 A，每行 x、y 给点 B，四项各从 −100 到 100 | 两个差都从 A 到 B。横向差为零时，先区分竖直直线和两点重合。不要把这两种情形当成斜率为零 |
+
+~~~text
+python -B scripts/figures.py assets/figures/lever.json output/torque
+python -B scripts/figures.py assets/figures/router.json output/route --word
+~~~
+
 ## 生成与嵌入
 
 在技能目录用 Python 3.10+ 与 Node.js 20.10+。选择一个尚不存在的输出目录。单文件网页和静态 SVG 生成不启动浏览器。命令可单独运行。

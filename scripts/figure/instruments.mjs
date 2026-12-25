@@ -6,7 +6,7 @@ export function switchboard(spec,states) {
   const n=spec.ports.length, step=48
   const W=step*n+64,D=120
   const {block,base,P,outline,parts,rivets}=bench(W,D+6,36,31,68)
-  const labelEdge=base(spec.kind==='switch'?'MAC    /    RX + TX':'LAG    /    SELECT',W,D)
+  const labelEdge=base(spec.kind==='router'?'IP    /    PREFIX':spec.kind==='switch'?'MAC    /    RX + TX':'LAG    /    SELECT',W,D)
   const face={x:16,y:38,w:W-32,d:67,r:4}
   block('灯板',[16,38,26,W-32,67,2],'shadow',4,outline(k.insetPlan(face,2),28)+rivets(k.corners(face,6),28))
   for(let x=labelEdge+14;x<W-19;x+=7) block('散热槽'+x,[x,9,26,3,17,.55],'graphite',1.4)
